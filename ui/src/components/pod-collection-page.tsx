@@ -1,0 +1,304 @@
+import {
+  ArrowLeft,
+  CheckSquare,
+  LayoutGrid,
+  Search,
+  Table as TableIcon,
+  Trash2,
+  X,
+} from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Card } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { PodCard } from "@/components/pod-card"
+import { PodTable } from "@/components/pod-table"
+import { SelectField } from "@/components/select-field"
+import { CATEGORIES, PROJECTS } from "@/lib/constants"
+import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
+
+const MOVE_TO_PROJECT = "__move__"
+
+const CATEGORY_FILTERS = CATEGORIES.map((category) => ({
+  value: category.key,
+  label: category.label,
+}))
+
+const PROJECT_FILTERS = [
+  { value: "all", label: "All Projects" },
+  ...PROJECTS.map((project) => ({ value: project, label: project })),
+]
+
+const TIME_FILTERS = [
+  { value: "all", label: "All Time" },
+  { value: "7d", label: "Past 7d" },
+  { value: "30d", label: "Past 30d" },
+]
+
+const SORT_OPTIONS = [
+  { value: "updated-desc", label: "Updated" },
+  { value: "created-desc", label: "Created" },
+  { value: "title-asc", label: "A–Z" },
+]
+
+export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
+  const {
+    selectedProjectDrilldown,
+    visiblePods,
+    allVisibleSelected,
+    searchQuery,
+    setSearchQuery,
+    selectedCategory,
+    setSelectedCategory,
+    selectedProject,
+    setSelectedProject,
+    timeFilter,
+    setTimeFilter,
+    sortBy,
+    setSortBy,
+    viewMode,
+    setViewMode,
+    multiSelectActive,
+    toggleMultiSelect,
+    selectedPodIds,
+    openMenuPodId,
+    setOpenMenuPodId,
+    toggleSelectId,
+    toggleSelectAllVisible,
+    bulkDelete,
+    bulkAssignProject,
+    exitProjectDrilldown,
+    exitMultiSelect,
+    resetFilters,
+    openPod,
+    togglePin,
+    deletePod,
+  } = workspace
+
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {selectedProjectDrilldown && (
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={exitProjectDrilldown}
+              title="Back"
+              aria-label="Back"
+            >
+              <ArrowLeft className="size-4" />
+            </Button>
+          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="ds-title truncate text-2xl text-text-default sm:text-3xl">
+                {selectedProjectDrilldown || "All Pods"}
+              </h1>
+              <Badge
+                style={{
+                  backgroundColor: "var(--surface-raised)",
+                  color: "var(--text-muted)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                {visiblePods.length}
+              </Badge>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <Card className="flex flex-col gap-2.5 p-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted" />
+          <Input
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search title, content, project, or #tag..."
+            aria-label="Search pods"
+            className="pr-8 pl-9"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-text-muted hover:text-text-default"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <SelectField
+              value={selectedCategory}
+              onValueChange={(value) =>
+                setSelectedCategory(value as typeof selectedCategory)
+              }
+              options={CATEGORY_FILTERS}
+              ariaLabel="Filter by category"
+            />
+
+            {!selectedProjectDrilldown && (
+              <SelectField
+                value={selectedProject}
+                onValueChange={setSelectedProject}
+                options={PROJECT_FILTERS}
+                ariaLabel="Filter by project"
+              />
+            )}
+
+            <SelectField
+              value={timeFilter}
+              onValueChange={(value) =>
+                setTimeFilter(value as typeof timeFilter)
+              }
+              options={TIME_FILTERS}
+              ariaLabel="Filter by timeframe"
+            />
+
+            <SelectField
+              value={sortBy}
+              onValueChange={(value) => setSortBy(value as typeof sortBy)}
+              options={SORT_OPTIONS}
+              ariaLabel="Sort pods"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant={multiSelectActive ? "primary" : "secondary"}
+              size="icon"
+              onClick={toggleMultiSelect}
+              title="Multi-select"
+              aria-label="Multi-select"
+            >
+              <CheckSquare className="size-4" />
+            </Button>
+
+            <Button
+              variant={viewMode === "grid" ? "primary" : "secondary"}
+              size="icon"
+              onClick={() => setViewMode("grid")}
+              title="Grid view"
+              aria-label="Grid view"
+            >
+              <LayoutGrid className="size-4" />
+            </Button>
+
+            <Button
+              variant={viewMode === "table" ? "primary" : "secondary"}
+              size="icon"
+              onClick={() => setViewMode("table")}
+              title="Table view"
+              aria-label="Table view"
+            >
+              <TableIcon className="size-4" />
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {multiSelectActive && (
+        <Card
+          style={{ borderColor: "var(--action-primary)" }}
+          className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 shadow-elevation-2"
+        >
+          <div className="flex items-center gap-3">
+            <Checkbox
+              checked={allVisibleSelected}
+              onCheckedChange={() => toggleSelectAllVisible()}
+              aria-label="Select all visible pods"
+            />
+            <span className="ds-mono text-xs font-medium">
+              {selectedPodIds.length} selected
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <SelectField
+              value={MOVE_TO_PROJECT}
+              onValueChange={(value) => {
+                if (value !== MOVE_TO_PROJECT) bulkAssignProject(value)
+              }}
+              options={[
+                { value: MOVE_TO_PROJECT, label: "Move to project..." },
+                ...PROJECTS.map((project) => ({
+                  value: project,
+                  label: project,
+                })),
+              ]}
+              ariaLabel="Move selected pods to project"
+            />
+            <Button
+              variant="destructive"
+              size="icon"
+              disabled={selectedPodIds.length === 0}
+              onClick={bulkDelete}
+              title="Delete selected"
+              aria-label="Delete selected"
+            >
+              <Trash2 className="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={exitMultiSelect}
+              title="Exit multi-select"
+              aria-label="Exit multi-select"
+            >
+              <X className="size-4" />
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {visiblePods.length === 0 ? (
+        <Card className="space-y-3 p-8 text-center">
+          <p className="text-xs font-medium text-text-muted">
+            No pods match the current search or filter criteria.
+          </p>
+          <Button variant="secondary" size="sm" onClick={resetFilters}>
+            Reset filters
+          </Button>
+        </Card>
+      ) : viewMode === "grid" ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {visiblePods.map((pod) => (
+            <PodCard
+              key={pod.id}
+              pod={pod}
+              multiSelectActive={multiSelectActive}
+              selected={selectedPodIds.includes(pod.id)}
+              menuOpen={openMenuPodId === pod.id}
+              onOpen={() => openPod(pod)}
+              onSelect={() => toggleSelectId(pod.id)}
+              onMenuOpenChange={(open) => setOpenMenuPodId(open ? pod.id : null)}
+              onTogglePin={() => togglePin(pod.id)}
+              onDelete={() => deletePod(pod.id)}
+            />
+          ))}
+        </div>
+      ) : (
+        <PodTable
+          pods={visiblePods}
+          multiSelectActive={multiSelectActive}
+          selectedPodIds={selectedPodIds}
+          allVisibleSelected={allVisibleSelected}
+          openMenuPodId={openMenuPodId}
+          onOpenPod={openPod}
+          onToggleSelect={toggleSelectId}
+          onToggleAll={toggleSelectAllVisible}
+          onMenuOpenChange={(id, open) => setOpenMenuPodId(open ? id : null)}
+          onTogglePin={togglePin}
+          onDelete={deletePod}
+        />
+      )}
+    </section>
+  )
+}
