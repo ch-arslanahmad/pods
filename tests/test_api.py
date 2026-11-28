@@ -184,8 +184,63 @@ def test_openapi_spec(client):
     assert res.status_code == 200
     spec = res.json()
     assert spec["openapi"] == "3.0.0"
-    for path in ("/api/ping", "/api/pods", "/api/pods/{pod_id}", "/api/categories", "/api/projects"):
+    for path in (
+        "/api/ping",
+        "/api/pods",
+        "/api/pods/{pod_id}",
+        "/api/categories",
+        "/api/projects",
+        "/api/oauth/status",
+    ):
         assert path in spec["paths"]
+
+
+# --- /api/oauth/status -------------------------------------------------------
+
+
+def test_oauth_status_without_tokens(client):
+    res = client.get("/api/oauth/status")
+    assert res.status_code == 200
+    rows = res.json()["data"]
+    assert [row["client_id"] for row in rows] == ["chatgpt", "claude", "gemini"]
+    assert all(row["connected"] is False for row in rows)
+    assert all(row["connected_at"] is None for row in rows)
+    assert all("token_hash" not in row for row in rows)
+
+
+def test_oauth_status_reports_newest_active_token(client):
+    token = issue_access_token()
+    res = client.get("/api/oauth/status")
+    assert res.status_code == 200
+    claude = next(row for row in res.json()["data"] if row["client_id"] == "claude")
+    assert claude["connected"] is True
+    assert claude["client_name"] == "Claude Web"
+    assert claude["last_used_at"] is not None
+    assert claude["expires_at"] is not None
+    assert token not in res.text
+
+
+def test_oauth_status_ignores_revoked_and_expired_tokens(client):
+    storage.save_token(
+        Token(
+            token_hash=core.hash_token("r" * 43),
+            client_id="claude",
+            token_type="access",
+            revoked=1,
+            expires_at=(datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+        )
+    )
+    storage.save_token(
+        Token(
+            token_hash=core.hash_token("e" * 43),
+            client_id="claude",
+            token_type="access",
+            expires_at=(datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+        )
+    )
+    res = client.get("/api/oauth/status")
+    claude = next(row for row in res.json()["data"] if row["client_id"] == "claude")
+    assert claude["connected"] is False
 
 
 # --- auth middleware (guards /mcp only, see api.OAuthProtectionMiddleware) --
