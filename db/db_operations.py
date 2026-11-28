@@ -102,7 +102,17 @@ def find_pods(
     offset: int = 0,
     created_after: str | None = None,
     created_before: str | None = None,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
 ) -> list[dict]:
+    sort_columns = {
+        "created_at": "created_at",
+        "updated_at": "updated_at",
+        "pod_name": "pod_name",
+    }
+    sort_column = sort_columns.get(sort_by, "created_at")
+    sort_direction = "ASC" if sort_order.lower() == "asc" else "DESC"
+
     conn = db.get_connection()
     cursor = conn.cursor()
 
@@ -126,7 +136,7 @@ AND p.deleted_at IS NULL"""
             search_sql += " AND date(p.created_at) <= date(?)"
             params.append(created_before)
 
-        search_sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        search_sql += f" ORDER BY p.{sort_column} {sort_direction}, p.id DESC LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 
         cursor.execute(search_sql, params)
@@ -147,7 +157,7 @@ AND p.deleted_at IS NULL"""
             q += " AND date(created_at) <= date(?)"
             params.append(created_before)
 
-        q += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        q += f" ORDER BY {sort_column} {sort_direction}, id DESC LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 
         cursor.execute(q, params)
