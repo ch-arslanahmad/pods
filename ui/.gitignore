@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+!src/hooks/
+!src/hooks/**
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
