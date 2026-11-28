@@ -58,7 +58,7 @@ export function PodTable({
           <TableHead>Category</TableHead>
           <TableHead>Project</TableHead>
           <TableHead>Updated</TableHead>
-          <TableHead className="text-right">Action</TableHead>
+          <TableHead className="w-10" />
         </TableRow>
       </TableHeader>
       <TableBody>
