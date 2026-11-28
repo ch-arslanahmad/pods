@@ -1,0 +1,164 @@
+import { X } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { SelectField } from "@/components/select-field"
+import { CATEGORY_OPTIONS, PROJECTS } from "@/lib/constants"
+import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
+
+const PROJECT_OPTIONS = PROJECTS.map((project) => ({
+  value: project,
+  label: project,
+}))
+
+export function NewPodDialog({ workspace }: { workspace: PodsWorkspace }) {
+  const {
+    newPodOpen,
+    setNewPodOpen,
+    newTitle,
+    setNewTitle,
+    newCategory,
+    setNewCategory,
+    newProject,
+    setNewProject,
+    newContent,
+    setNewContent,
+    newTagsText,
+    setNewTagsText,
+    selectedProjectDrilldown,
+    createPod,
+  } = workspace
+
+  return (
+    <Dialog open={newPodOpen} onOpenChange={setNewPodOpen}>
+      <DialogContent showCloseButton={false} className="gap-0 space-y-4">
+        <DialogHeader className="border-b border-border-subtle pb-3">
+          <DialogTitle>New Pod</DialogTitle>
+          <DialogClose asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Close dialog"
+              title="Close dialog"
+            >
+              <X className="size-4" />
+            </Button>
+          </DialogClose>
+        </DialogHeader>
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            createPod()
+          }}
+          className="space-y-3"
+        >
+          <div>
+            <Label
+              htmlFor="new-pod-title"
+              className="ds-mono mb-1 block text-[11px] tracking-wider text-text-muted uppercase"
+            >
+              Title
+            </Label>
+            <Input
+              id="new-pod-title"
+              value={newTitle}
+              onChange={(event) => setNewTitle(event.target.value)}
+              placeholder="Pod title"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <Label
+                htmlFor="new-pod-category"
+                className="ds-mono mb-1 block text-[11px] tracking-wider text-text-muted uppercase"
+              >
+                Category
+              </Label>
+              <SelectField
+                id="new-pod-category"
+                value={newCategory}
+                onValueChange={(value) =>
+                  setNewCategory(value as typeof newCategory)
+                }
+                options={CATEGORY_OPTIONS}
+                className="w-full"
+              />
+            </div>
+
+            <div>
+              <Label
+                htmlFor="new-pod-project"
+                className="ds-mono mb-1 block text-[11px] tracking-wider text-text-muted uppercase"
+              >
+                Project
+              </Label>
+              <SelectField
+                id="new-pod-project"
+                value={selectedProjectDrilldown || newProject}
+                onValueChange={setNewProject}
+                options={PROJECT_OPTIONS}
+                className="ds-mono w-full"
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label
+              htmlFor="new-pod-tags"
+              className="ds-mono mb-1 block text-[11px] tracking-wider text-text-muted uppercase"
+            >
+              Tags
+            </Label>
+            <Input
+              id="new-pod-tags"
+              value={newTagsText}
+              onChange={(event) => setNewTagsText(event.target.value)}
+              placeholder="tag1, tag2"
+            />
+          </div>
+
+          <div>
+            <Label
+              htmlFor="new-pod-content"
+              className="ds-mono mb-1 block text-[11px] tracking-wider text-text-muted uppercase"
+            >
+              Content
+            </Label>
+            <Textarea
+              id="new-pod-content"
+              rows={4}
+              value={newContent}
+              onChange={(event) => setNewContent(event.target.value)}
+              placeholder="Write notes..."
+              className="resize-y p-2.5 text-xs"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setNewPodOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm">
+              Create
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
