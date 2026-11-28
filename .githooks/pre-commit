@@ -24,3 +24,9 @@ if [ -n "$staged_tests" ]; then
   git diff --cached --name-only -z --diff-filter=ACMR -- ':(glob)**/test_*.py' |
     xargs -0 python3 -m pytest -q || exit 1
 fi
+
+staged_ui=$(printf '%s\n' "$staged" | grep '^ui/' || true)
+if [ -n "$staged_ui" ]; then
+  echo "Running frontend checks..."
+  (cd "$(git rev-parse --show-toplevel)/ui" && pnpm lint && pnpm build) || exit 1
+fi
