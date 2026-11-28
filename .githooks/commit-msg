@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+MSG=$(head -1 "$1")
+case "$MSG" in Merge\ *|Revert\ *) exit 0 ;; esac
+
+echo "$MSG" | grep -Eq '^(feat|fix|docs|chore|refactor|test|style|build|ci|revert)(\(.+\))?!?: .+' || {
+  echo "Commit message must follow Conventional Commits."
+  echo "   Example: feat(auth): add login page"
+  exit 1
+}

@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+changed=$(git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD)
+if printf '%s\n' "$changed" | grep -qx 'requirements.txt'; then
+  python3 -m pip install -r requirements.txt
+fi
