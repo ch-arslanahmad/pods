@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from datetime import UTC, datetime
 
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -9,6 +10,7 @@ from starlette.routing import Mount, Route
 from auth import core, storage
 from auth.endpoints import app as auth_app
 from db import db_operations as db
+from db.database import get_connection
 from server import mcp
 
 OPENAPI_SPEC = {
@@ -87,6 +89,13 @@ OPENAPI_SPEC = {
         },
         "/api/projects": {
             "get": {"summary": "List all distinct projects", "responses": {"200": {"description": "List of project strings"}}},
+        },
+        "/api/oauth/status": {
+            "get": {
+                "summary": "Read-only connection status per platform",
+                "description": "Newest active access token per client. No secrets or token values are returned.",
+                "responses": {"200": {"description": "List of connection statuses"}},
+            },
         },
     },
 }
@@ -176,6 +185,36 @@ async def list_projects(_request):
     return await _json(db.list_projects())
 
 
+async def oauth_status(_request):
+    conn = get_connection()
+    now = datetime.now(UTC).isoformat()
+    clients = conn.execute(
+        "SELECT client_id, client_name FROM as_clients ORDER BY client_id"
+    ).fetchall()
+    result = []
+    for client in clients:
+        token = conn.execute(
+            """
+            SELECT created_at, last_used_at, expires_at
+            FROM as_tokens
+            WHERE client_id = ? AND token_type = 'access' AND revoked = 0 AND expires_at > ?
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (client["client_id"], now),
+        ).fetchone()
+        result.append(
+            {
+                "client_id": client["client_id"],
+                "client_name": client["client_name"],
+                "connected": token is not None,
+                "connected_at": token["created_at"] if token else None,
+                "last_used_at": token["last_used_at"] if token else None,
+                "expires_at": token["expires_at"] if token else None,
+            }
+        )
+    return await _json(result)
+
+
 async def openapi_spec(_request= None):
     return JSONResponse(OPENAPI_SPEC)
 
@@ -227,6 +266,7 @@ def create_app() -> Starlette:
         Route("/api/pods/{pod_id}", delete_pod, methods=["DELETE"]),
         Route("/api/categories", list_categories, methods=["GET"]),
         Route("/api/projects", list_projects, methods=["GET"]),
+        Route("/api/oauth/status", oauth_status, methods=["GET"]),
         Route("/api/openapi.json", openapi_spec, methods=["GET"]),
         Mount("/", app=auth_app),
     ]
