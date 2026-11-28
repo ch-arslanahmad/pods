@@ -39,14 +39,7 @@ export default function App() {
         {!activePod &&
           activeTab === "overview" &&
           !selectedProjectDrilldown && (
-            <OverviewPage
-              pods={workspace.pods}
-              quickIdeasCount={workspace.quickIdeasCount}
-              recentNotesCount={workspace.recentNotesCount}
-              onOpenPod={workspace.openPod}
-              onDrillProject={workspace.drillIntoProject}
-              onAllProjects={() => workspace.navigate("projects")}
-            />
+            <OverviewPage workspace={workspace} />
           )}
 
         {!activePod &&
