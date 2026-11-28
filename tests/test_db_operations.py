@@ -79,6 +79,21 @@ def test_find_limit_offset_pagination(pods_db):
     assert len(set(ids)) == 3  # pages never overlap
 
 
+def test_find_can_sort_by_updated_at(pods_db):
+    older_id = db_operations.create_pod("older", "c", None, "general")
+    newer_id = db_operations.create_pod("newer", "c", None, "general")
+    conn = db_operations.db.get_connection()
+    conn.execute("UPDATE pods SET updated_at = '2025-01-01 00:00:00' WHERE id = ?", (older_id,))
+    conn.execute("UPDATE pods SET updated_at = '2025-02-01 00:00:00' WHERE id = ?", (newer_id,))
+    conn.commit()
+
+    descending = db_operations.find_pods(sort_by="updated_at", sort_order="desc")
+    ascending = db_operations.find_pods(sort_by="updated_at", sort_order="asc")
+
+    assert [pod["id"] for pod in descending] == [newer_id, older_id]
+    assert [pod["id"] for pod in ascending] == [older_id, newer_id]
+
+
 def test_find_created_date_filters(pods_db):
     db_operations.create_pod("dated", "c", None, "general")
     today = date.today().isoformat()

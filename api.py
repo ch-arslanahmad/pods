@@ -162,6 +162,8 @@ async def list_pods(request):
         offset=int(params.get("offset", 0)),
         created_after=params.get("created_after"),
         created_before=params.get("created_before"),
+        sort_by=params.get("sort_by", "created_at"),
+        sort_order=params.get("sort_order", "desc"),
     )
     return await _json(pods)
 
