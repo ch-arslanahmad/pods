@@ -1,9 +1,10 @@
 #!/usr/bin/env sh
 set -e
-# Full suite is too slow for pre-commit.
-python3 -m pytest -q
 
 if [ -f ui/package.json ]; then
   echo "Running frontend checks..."
   (cd ui && pnpm lint && pnpm build)
 fi
+
+# Full suite is too slow for pre-commit.
+python3 -m pytest -q
