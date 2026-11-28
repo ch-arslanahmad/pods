@@ -7,6 +7,8 @@ Supports free and paid tiers:
 Pods handles OAuth 2.1 internally; tunnels serve purely as transparent HTTPS pipes.
 """
 
+import contextlib
+import io
 import json
 import shutil
 import subprocess
@@ -295,6 +297,61 @@ PROVIDERS: dict[str, TunnelProvider] = {
     "ngrok": NgrokTunnel(),
     "tailscale": TailscaleTunnel(),
 }
+
+
+def status() -> dict:
+    """Structured status for both providers, without CLI output."""
+    providers = []
+    for name, provider in PROVIDERS.items():
+        url = provider.get_url()
+        providers.append(
+            {
+                "provider": name,
+                "installed": provider.is_installed(),
+                "running": url is not None,
+                "url": url,
+            }
+        )
+    return {"providers": providers}
+
+
+def control(action: str, provider_name: str, port: int = 8000) -> dict:
+    """Start, stop or restart a provider. Returns structured results."""
+    provider = PROVIDERS.get(provider_name)
+    if provider is None:
+        return {
+            "provider": provider_name,
+            "action": action,
+            "ok": False,
+            "url": None,
+            "error": "Unknown provider",
+        }
+
+    output = io.StringIO()
+    error = None
+    with contextlib.redirect_stdout(output):
+        if action == "start":
+            url = provider.start(port)
+        elif action == "stop":
+            provider.stop()
+            url = provider.get_url()
+        elif action == "restart":
+            provider.stop()
+            url = provider.start(port)
+        else:
+            url = None
+            error = "Unknown action"
+
+    ok = (url is None if action == "stop" else url is not None) and error is None
+    if not ok and error is None:
+        error = output.getvalue().strip() or "Tunnel action failed"
+    return {
+        "provider": provider_name,
+        "action": action,
+        "ok": ok,
+        "url": url if ok else None,
+        "error": None if ok else error,
+    }
 
 
 def get_tunnel_url() -> str | None:

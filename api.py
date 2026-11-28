@@ -12,6 +12,8 @@ from auth.endpoints import app as auth_app
 from db import db_operations as db
 from db.database import get_connection
 from server import mcp
+from tunnel import control as tunnel_control
+from tunnel import status as tunnel_status
 
 OPENAPI_SPEC = {
     "openapi": "3.0.0",
@@ -95,6 +97,43 @@ OPENAPI_SPEC = {
                 "summary": "Read-only connection status per platform",
                 "description": "Newest active access token per client. No secrets or token values are returned.",
                 "responses": {"200": {"description": "List of connection statuses"}},
+            },
+        },
+        "/api/tunnel": {
+            "get": {
+                "summary": "Read-only tunnel status",
+                "responses": {"200": {"description": "Provider status list"}},
+            },
+        },
+        "/api/tunnel/{action}": {
+            "post": {
+                "summary": "Start, stop or restart a tunnel",
+                "parameters": [
+                    {
+                        "name": "action",
+                        "in": "path",
+                        "required": True,
+                        "schema": {"type": "string", "enum": ["start", "stop", "restart"]},
+                    }
+                ],
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["provider"],
+                                "properties": {
+                                    "provider": {
+                                        "type": "string",
+                                        "enum": ["tailscale", "ngrok"],
+                                    }
+                                },
+                            }
+                        }
+                    },
+                },
+                "responses": {"200": {"description": "Action result"}},
             },
         },
     },
@@ -215,6 +254,24 @@ async def oauth_status(_request):
     return await _json(result)
 
 
+async def get_tunnel_status(_request):
+    return await _json(tunnel_status())
+
+
+async def post_tunnel_action(request):
+    action = request.path_params.get("action")
+    if action not in {"start", "stop", "restart"}:
+        return await _error("Unknown tunnel action", 400)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return await _error("Invalid JSON")
+    provider = body.get("provider")
+    if provider not in {"tailscale", "ngrok"}:
+        return await _error("Unknown tunnel provider")
+    return await _json(tunnel_control(action, provider))
+
+
 async def openapi_spec(_request= None):
     return JSONResponse(OPENAPI_SPEC)
 
@@ -267,6 +324,8 @@ def create_app() -> Starlette:
         Route("/api/categories", list_categories, methods=["GET"]),
         Route("/api/projects", list_projects, methods=["GET"]),
         Route("/api/oauth/status", oauth_status, methods=["GET"]),
+        Route("/api/tunnel", get_tunnel_status, methods=["GET"]),
+        Route("/api/tunnel/{action}", post_tunnel_action, methods=["POST"]),
         Route("/api/openapi.json", openapi_spec, methods=["GET"]),
         Mount("/", app=auth_app),
     ]
