@@ -9,21 +9,12 @@ import {
 
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { CategoryBadge } from "@/components/category-badge"
-import { ProjectBadge } from "@/components/project-badge"
+import { PodTable } from "@/components/pod-table"
+import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
 import {
   PROJECTS,
   PROJECT_DESCRIPTIONS,
 } from "@/lib/constants"
-import type { Pod } from "@/lib/types"
 
 const neutralBadgeStyle = {
   backgroundColor: "var(--surface-raised)",
@@ -31,23 +22,20 @@ const neutralBadgeStyle = {
   borderColor: "var(--border-subtle)",
 }
 
-interface OverviewPageProps {
-  pods: Pod[]
-  quickIdeasCount: number
-  recentNotesCount: number
-  onOpenPod: (pod: Pod) => void
-  onDrillProject: (project: string) => void
-  onAllProjects: () => void
-}
+export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
+  const {
+    pods,
+    quickIdeasCount,
+    recentNotesCount,
+    openPod,
+    drillIntoProject,
+    navigate,
+    openMenuPodId,
+    setOpenMenuPodId,
+    togglePin,
+    deletePod,
+  } = workspace
 
-export function OverviewPage({
-  pods,
-  quickIdeasCount,
-  recentNotesCount,
-  onOpenPod,
-  onDrillProject,
-  onAllProjects,
-}: OverviewPageProps) {
   return (
     <section className="flex flex-col gap-6">
       <div>
@@ -113,7 +101,7 @@ export function OverviewPage({
           <h2 className="ds-title text-lg text-text-default">Projects</h2>
           <button
             type="button"
-            onClick={onAllProjects}
+            onClick={() => navigate("projects")}
             className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-action-primary hover:underline"
           >
             <span>All projects</span>
@@ -128,7 +116,7 @@ export function OverviewPage({
             return (
               <Card
                 key={project}
-                onClick={() => onDrillProject(project)}
+                onClick={() => drillIntoProject(project)}
                 className="flex cursor-pointer flex-col justify-between gap-3 p-4 hover:border-[var(--action-primary)]"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -151,52 +139,19 @@ export function OverviewPage({
 
       <div className="space-y-3">
         <h2 className="ds-title text-lg text-text-default">Recent Pods</h2>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Title</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Project</TableHead>
-              <TableHead>Updated</TableHead>
-              <TableHead className="text-right">Action</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {pods.slice(0, 4).map((pod) => (
-              <TableRow
-                key={pod.id}
-                onClick={() => onOpenPod(pod)}
-                className="cursor-pointer"
-              >
-                <TableCell className="font-medium">{pod.title}</TableCell>
-                <TableCell>
-                  <CategoryBadge category={pod.category} />
-                </TableCell>
-                <TableCell>
-                  {pod.project ? (
-                    <ProjectBadge project={pod.project} />
-                  ) : (
-                    <span className="text-text-muted">—</span>
-                  )}
-                </TableCell>
-                <TableCell className="ds-mono text-[11px] whitespace-nowrap text-text-muted">
-                  {pod.updatedLabel}
-                </TableCell>
-                <TableCell className="text-right whitespace-nowrap">
-                  <Badge
-                    style={{
-                      backgroundColor: "var(--surface-raised)",
-                      color: "var(--text-muted)",
-                      borderColor: "var(--border-subtle)",
-                    }}
-                  >
-                    {pod.lastAction || "Edited"}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <PodTable
+          pods={pods.slice(0, 4)}
+          multiSelectActive={false}
+          selectedPodIds={[]}
+          allVisibleSelected={false}
+          openMenuPodId={openMenuPodId}
+          onOpenPod={openPod}
+          onToggleSelect={() => {}}
+          onToggleAll={() => {}}
+          onMenuOpenChange={(id, open) => setOpenMenuPodId(open ? id : null)}
+          onTogglePin={togglePin}
+          onDelete={deletePod}
+        />
       </div>
     </section>
   )
