@@ -1,0 +1,26 @@
+#!/usr/bin/env sh
+# Fast checks on staged files only. Full test suite runs in pre-push.
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+blocked=$(printf '%s\n' "$staged" | grep -E '(^\.env($|\.)|(credential|secret)[^/]*\.(txt|json|ya?ml|pem)$|\.(db|db-wal|db-shm|pid|log)$)' || true)
+if [ -n "$blocked" ]; then
+  echo "Blocked: secrets or runtime artifacts staged:" >&2
+  printf '%s\n' "$blocked" >&2
+  exit 1
+fi
+
+staged_py=$(printf '%s\n' "$staged" | grep '\.py$' || true)
+if [ -n "$staged_py" ]; then
+  git diff --cached --name-only -z --diff-filter=ACMR -- '*.py' |
+    xargs -0 python3 -c 'import ast, sys
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as f:
+        ast.parse(f.read(), path)' || exit 1
+fi
+
+staged_tests=$(printf '%s\n' "$staged" | grep -E '(^|/)tests?/test_[^/]*\.py$' || true)
+if [ -n "$staged_tests" ]; then
+  git diff --cached --name-only -z --diff-filter=ACMR -- ':(glob)**/test_*.py' |
+    xargs -0 python3 -m pytest -q || exit 1
+fi

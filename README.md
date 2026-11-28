@@ -24,3 +24,14 @@ Organize knowledge by project, session, and category.
 | 2 — Hosted | Next   | Same server on a public URL, always-on               |
 
 See `PLAN.md` for the full plan and `docs/` for the north-star vision.
+
+## Git Hooks
+
+Hooks are tracked in `.githooks/`. Enable them once after cloning:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+They check commit messages, staged files, tests on push, and dependency changes
+after merges. See `docs/development.md` for details.

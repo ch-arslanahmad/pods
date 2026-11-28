@@ -67,3 +67,21 @@ New migrations are numbered (e.g. `001_initial_schema.py`, `002_fix_timestamps_a
   upgrade until `server.py` has been migrated.
 - SQLite backend, no Postgres or vector support yet.
 - Soft deletes via `deleted_at` column, never hard-delete rows.
+
+## Git Hooks
+
+Hooks live in `.githooks/` and are enabled once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+| Hook         | When          | What it does                                                               |
+| ------------ | ------------- | -------------------------------------------------------------------------- |
+| `commit-msg` | Before commit | Enforces Conventional Commits                                              |
+| `pre-commit` | Before commit | Blocks secrets/runtime artifacts, parses staged Python, tests staged tests |
+| `pre-push`   | Before push   | Runs the full test suite                                                   |
+| `post-merge` | After merge   | Reinstalls dependencies when `requirements.txt` changed                    |
+
+`--no-verify` skips hooks. CI is the enforcer for anything that gets past them.
+`.gitattributes` normalizes line endings to LF.
