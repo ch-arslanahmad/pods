@@ -140,7 +140,7 @@ export function usePodsWorkspace() {
 
   const [newPodOpen, setNewPodOpen] = useState(false)
   const [newTitle, setNewTitle] = useState("")
-  const [newCategory, setNewCategory] = useState<Category>("idea")
+  const [newCategory, setNewCategory] = useState<string>("idea")
   const [newProject, setNewProject] = useState("")
   const [newContent, setNewContent] = useState("")
   const [newTagsText, setNewTagsText] = useState("")
