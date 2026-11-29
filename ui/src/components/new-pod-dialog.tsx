@@ -11,8 +11,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { CreatableCombobox } from "@/components/creatable-combobox"
 import { ProjectCombobox } from "@/components/project-combobox"
-import { SelectField } from "@/components/select-field"
 import { categoryLabel } from "@/lib/constants"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
 
@@ -94,14 +94,15 @@ export function NewPodDialog({ workspace }: { workspace: PodsWorkspace }) {
               >
                 Category
               </Label>
-              <SelectField
+              <CreatableCombobox
                 id="new-pod-category"
                 value={newCategory}
-                onValueChange={(value) =>
-                  setNewCategory(value as typeof newCategory)
-                }
+                onValueChange={setNewCategory}
                 options={categoryOptions}
-                className="w-full"
+                ariaLabel="Category"
+                placeholder="Select a category"
+                emptyLabel="No categories found"
+                className="ds-mono w-full text-sm"
               />
             </div>
 

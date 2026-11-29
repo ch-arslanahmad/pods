@@ -1,10 +1,10 @@
 import { useState } from "react"
 
+import { CreatableCombobox } from "@/components/creatable-combobox"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { SelectField } from "@/components/select-field"
 import {
   Table,
   TableBody,
@@ -16,15 +16,14 @@ import {
 import { INITIAL_PODS } from "@/data/initialPods"
 import { CATEGORY_OPTIONS } from "@/lib/constants"
 
-const neutralBadgeStyle = {
-  backgroundColor: "var(--surface-raised)",
-  color: "var(--text-muted)",
-  borderColor: "var(--border-subtle)",
-}
-
 export function ShowcasePage() {
   const [category, setCategory] = useState("all")
+  const [project, setProject] = useState("")
   const options = [{ value: "all", label: "All Categories" }, ...CATEGORY_OPTIONS]
+  const projectOptions = ["pods", "workbase", "design-system"].map((value) => ({
+    value,
+    label: value,
+  }))
 
   return (
     <section className="flex flex-col gap-5">
@@ -48,14 +47,23 @@ export function ShowcasePage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label="Mock input" placeholder="Mock input" className="w-48" />
-          <SelectField
+          <CreatableCombobox
             value={category}
             onValueChange={setCategory}
             options={options}
             ariaLabel="Mock category"
+            placeholder="Select a category"
+            className="w-40 text-sm"
           />
-          <Badge style={neutralBadgeStyle}>Neutral</Badge>
-          <Badge variant="secondary">Badge</Badge>
+          <CreatableCombobox
+            value={project}
+            onValueChange={setProject}
+            options={projectOptions}
+            ariaLabel="Mock project"
+            placeholder="Select a project"
+            className="w-40 text-sm"
+          />
+          <Badge>Badge</Badge>
         </div>
       </Card>
 
