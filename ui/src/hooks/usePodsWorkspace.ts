@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom"
 import {
   api,
   type ConnectionStatus,
+  type Page,
   type TunnelActionResult,
   type TunnelStatus,
 } from "@/lib/api"
@@ -20,7 +21,10 @@ import type {
   ViewMode,
 } from "@/lib/types"
 
-const PAGE_SIZE = 50
+const PAGE_SIZE = 20
+const PROJECT_PAGE_SIZE = 12
+
+type PageMeta = Omit<Page<unknown>, "items">
 
 const SORT_PARAMS: Record<SortBy, { sort_by: string; sort_order: string }> = {
   "updated-desc": { sort_by: "updated_at", sort_order: "desc" },
@@ -63,6 +67,9 @@ export function usePodsWorkspace() {
   const [libraryPods, setLibraryPods] = useState<Pod[]>([])
   const [categories, setCategories] = useState<string[]>([])
   const [projects, setProjects] = useState<string[]>([])
+  const [projectTotal, setProjectTotal] = useState(0)
+  const [projectResults, setProjectResults] = useState<string[]>([])
+  const [projectPagination, setProjectPagination] = useState<PageMeta | null>(null)
   const [connections, setConnections] = useState<ConnectionStatus[]>([])
   const [tunnel, setTunnel] = useState<TunnelStatus>({ providers: [] })
   const [health, setHealth] = useState<"checking" | "online" | "offline">(
@@ -70,7 +77,7 @@ export function usePodsWorkspace() {
   )
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [hasMore, setHasMore] = useState(false)
+  const [podPagination, setPodPagination] = useState<PageMeta | null>(null)
   const [activePodDetail, setActivePodDetail] = useState<Pod | null>(null)
 
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => {
@@ -103,6 +110,8 @@ export function usePodsWorkspace() {
 
   const [searchQuery, setSearchQuery] = useState("")
   const [debouncedQuery, setDebouncedQuery] = useState("")
+  const [projectSearch, setProjectSearch] = useState("")
+  const [debouncedProjectSearch, setDebouncedProjectSearch] = useState("")
   const [selectedCategory, setSelectedCategory] = useState<"all" | Category>(
     "all"
   )
@@ -170,6 +179,14 @@ export function usePodsWorkspace() {
     return () => window.clearTimeout(timer)
   }, [searchQuery])
 
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setDebouncedProjectSearch(projectSearch),
+      250
+    )
+    return () => window.clearTimeout(timer)
+  }, [projectSearch])
+
   const filterKey = [
     debouncedQuery,
     selectedCategory,
@@ -177,18 +194,25 @@ export function usePodsWorkspace() {
     timeFilter,
     sortBy,
   ].join("\u0000")
-  const [pageState, setPageState] = useState({ key: filterKey, value: 0 })
-  const page = pageState.key === filterKey ? pageState.value : 0
-  const setPage = (next: number | ((current: number) => number)) => {
-    const current = pageState.key === filterKey ? pageState.value : 0
-    const value = typeof next === "function" ? next(current) : next
-    setPageState({ key: filterKey, value })
-  }
+  const [pageState, setPageState] = useState({ key: filterKey, value: 1 })
+  const page = pageState.key === filterKey ? pageState.value : 1
+  const setPage = (next: number) => setPageState({ key: filterKey, value: next })
+
+  const [projectPageState, setProjectPageState] = useState({
+    key: debouncedProjectSearch,
+    value: 1,
+  })
+  const projectPage =
+    projectPageState.key === debouncedProjectSearch ? projectPageState.value : 1
+  const setProjectPage = (next: number) =>
+    setProjectPageState({ key: debouncedProjectSearch, value: next })
 
   const refreshLibrary = useCallback(async () => {
     try {
-      const raw = await api.listPods({ limit: 1000 })
-      setLibraryPods(raw.map((pod) => podFromApi(pod, pinnedIdsRef.current)))
+      const result = await api.listPods({ size: 1000 })
+      setLibraryPods(
+        result.items.map((pod) => podFromApi(pod, pinnedIdsRef.current))
+      )
     } catch (reason) {
       showError(reason)
     }
@@ -201,15 +225,16 @@ export function usePodsWorkspace() {
       .catch(() => setHealth("offline"))
 
     try {
-      const [categoryList, projectList, connectionList, tunnelStatus] =
+      const [categoryList, projectPage, connectionList, tunnelStatus] =
         await Promise.all([
           api.listCategories(),
-          api.listProjects(),
+          api.listProjects({ size: 1000 }),
           api.oauthStatus(),
           api.tunnelStatus(),
         ])
       setCategories(categoryList)
-      setProjects(projectList)
+      setProjects(projectPage.items)
+      setProjectTotal(projectPage.totalElements)
       setConnections(connectionList)
       setTunnel(tunnelStatus)
     } catch (reason) {
@@ -230,7 +255,7 @@ export function usePodsWorkspace() {
       setError(null)
       try {
         const sort = SORT_PARAMS[sortBy]
-        const raw = await api.listPods({
+        const result = await api.listPods({
           query: buildFtsQuery(debouncedQuery),
           category: selectedCategory === "all" ? undefined : selectedCategory,
           project:
@@ -241,15 +266,21 @@ export function usePodsWorkspace() {
             timeFilter === "all" ? undefined : dateDaysAgo(timeFilter === "7d" ? 7 : 30),
           sort_by: sort.sort_by,
           sort_order: sort.sort_order,
-          limit: PAGE_SIZE,
-          offset: nextPage * PAGE_SIZE,
+          page: nextPage,
+          size: PAGE_SIZE,
         })
-        const mapped = raw.map((pod) => podFromApi(pod, pinnedIdsRef.current))
-        setPods((prev) => (nextPage === 0 ? mapped : [...prev, ...mapped]))
-        setHasMore(raw.length === PAGE_SIZE)
+        setPods(result.items.map((pod) => podFromApi(pod, pinnedIdsRef.current)))
+        setPodPagination({
+          page: result.page,
+          size: result.size,
+          totalElements: result.totalElements,
+          totalPages: result.totalPages,
+          first: result.first,
+          last: result.last,
+        })
       } catch (reason) {
         setPods([])
-        setHasMore(false)
+        setPodPagination(null)
         setError(reason instanceof Error ? reason.message : "Unable to load pods")
         showError(reason)
       } finally {
@@ -263,6 +294,37 @@ export function usePodsWorkspace() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- async query load
     void refreshPods(page)
   }, [page, refreshPods])
+
+  const refreshProjects = useCallback(
+    async (nextPage: number) => {
+      try {
+        const result = await api.listProjects({
+          query: debouncedProjectSearch || undefined,
+          page: nextPage,
+          size: PROJECT_PAGE_SIZE,
+        })
+        setProjectResults(result.items)
+        setProjectPagination({
+          page: result.page,
+          size: result.size,
+          totalElements: result.totalElements,
+          totalPages: result.totalPages,
+          first: result.first,
+          last: result.last,
+        })
+      } catch (reason) {
+        setProjectResults([])
+        setProjectPagination(null)
+        showError(reason)
+      }
+    },
+    [debouncedProjectSearch, showError]
+  )
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async query load
+    void refreshProjects(projectPage)
+  }, [projectPage, refreshProjects])
 
   const activePod = useMemo(() => {
     const candidates =
@@ -423,7 +485,15 @@ export function usePodsWorkspace() {
     notify(pinning ? "Pin added" : "Pin removed")
   }
 
-  const loadMore = () => setPage((current) => current + 1)
+  const goToPage = (next: number) => {
+    const totalPages = podPagination?.totalPages ?? 1
+    setPage(Math.min(Math.max(next, 1), totalPages))
+  }
+
+  const goToProjectPage = (next: number) => {
+    const totalPages = projectPagination?.totalPages ?? 1
+    setProjectPage(Math.min(Math.max(next, 1), totalPages))
+  }
 
   const allVisibleSelected =
     pods.length > 0 && pods.every((pod) => selectedPodIds.includes(pod.id))
@@ -496,8 +566,9 @@ export function usePodsWorkspace() {
       setNewContent("")
       setNewTagsText("")
       notify("Pod created")
-      setPage(0)
-      await Promise.all([refreshPods(0), refreshLibrary()])
+      setPage(1)
+      refreshMeta()
+      await Promise.all([refreshPods(1), refreshLibrary()])
     } catch (reason) {
       showError(reason)
     }
@@ -601,8 +672,15 @@ export function usePodsWorkspace() {
     health,
     loading,
     error,
-    hasMore,
-    loadMore,
+    podPagination,
+    goToPage,
+    totalPods: podPagination?.totalElements ?? 0,
+    totalProjects: projectTotal,
+    projectResults,
+    projectPagination,
+    projectSearch,
+    setProjectSearch,
+    goToProjectPage,
     activeTab,
     selectedProjectDrilldown,
     activePod,

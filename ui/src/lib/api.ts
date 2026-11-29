@@ -75,18 +75,36 @@ export interface TunnelActionResult {
   error: string | null
 }
 
+export interface Page<T> {
+  items: T[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+  first: boolean
+  last: boolean
+}
+
 export interface PodQuery {
   query?: string
   category?: string
   project?: string
   limit?: number
   offset?: number
+  page?: number
+  size?: number
   created_after?: string
   sort_by?: string
   sort_order?: string
 }
 
-function toSearchParams(query: PodQuery): URLSearchParams {
+export interface ProjectQuery {
+  query?: string
+  page?: number
+  size?: number
+}
+
+function toSearchParams(query: PodQuery | ProjectQuery): URLSearchParams {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== null && value !== "") {
@@ -99,7 +117,7 @@ function toSearchParams(query: PodQuery): URLSearchParams {
 export const api = {
   ping: () => request<string>("/api/ping"),
   listPods: (query: PodQuery) =>
-    request<ApiPod[]>(`/api/pods?${toSearchParams(query).toString()}`),
+    request<Page<ApiPod>>(`/api/pods?${toSearchParams(query).toString()}`),
   getPod: (id: string) => request<ApiPod>(`/api/pods/${encodeURIComponent(id)}`),
   createPod: (body: {
     pod_name: string
@@ -129,7 +147,8 @@ export const api = {
       method: "DELETE",
     }),
   listCategories: () => request<string[]>("/api/categories"),
-  listProjects: () => request<string[]>("/api/projects"),
+  listProjects: (query: ProjectQuery = {}) =>
+    request<Page<string>>(`/api/projects?${toSearchParams(query).toString()}`),
   oauthStatus: () => request<ConnectionStatus[]>("/api/oauth/status"),
   tunnelStatus: () => request<TunnelStatus>("/api/tunnel"),
   tunnelAction: (action: "start" | "stop" | "restart", provider: string) =>
