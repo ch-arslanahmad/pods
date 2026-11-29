@@ -130,6 +130,29 @@ def test_oauth_status_lists_clients(runner):
     assert "Not connected" in result.output
 
 
+def test_oauth_without_subcommand_shows_guide(runner):
+    result = invoke(runner, ["oauth"])
+    assert "pod oauth status" in result.output
+    assert "pod oauth rotate claude" in result.output
+    assert "pod revoke chatgpt" in result.output
+    assert "claude, chatgpt, gemini" in result.output
+
+
+def test_rotate_without_platform_shows_guide(runner):
+    result = invoke(runner, ["oauth", "rotate"])
+    assert "Usage: pod oauth rotate <platform>" in result.output
+    assert "claude, chatgpt, gemini" in result.output
+    assert "printed once" in result.output
+    assert "reconnect" in result.output
+
+
+def test_revoke_without_platform_shows_guide(runner):
+    result = invoke(runner, ["revoke"])
+    assert "Usage: pod revoke <platform>" in result.output
+    assert "claude, chatgpt, gemini" in result.output
+    assert "codes and tokens" in result.output
+
+
 def test_revoke_client_clears_tokens_and_codes(runner):
     _seed_oauth_state()
     result = invoke(runner, ["revoke", "claude"])

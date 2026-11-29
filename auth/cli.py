@@ -12,6 +12,50 @@ ALIASES = {
     "chatgpt web": "chatgpt",
 }
 
+PLATFORMS = "claude, chatgpt, gemini"
+
+OAUTH_GUIDE = f"""Inspect and manage OAuth clients.
+
+\b
+Platforms: {PLATFORMS}
+Aliases: google -> gemini, 'claude web' -> claude, 'chatgpt web' -> chatgpt
+
+\b
+Examples:
+  pod oauth status
+  pod oauth rotate claude
+  pod revoke chatgpt
+"""
+
+ROTATE_GUIDE = f"""Rotate a client secret and force that platform to reconnect.
+
+\b
+Usage: pod oauth rotate <platform>
+Platforms: {PLATFORMS}
+
+\b
+Effect:
+  - new secret is printed once and cannot be recovered
+  - pending authorization codes are deleted
+  - existing tokens are revoked
+  - the connector must reconnect
+
+\b
+Example:
+  pod oauth rotate claude
+"""
+
+REVOKE_GUIDE = f"""Revoke all codes and tokens for a platform.
+
+\b
+Usage: pod revoke <platform>
+Platforms: {PLATFORMS}
+
+\b
+Example:
+  pod revoke chatgpt
+"""
+
 
 def _client_for(platform: str):
     key = ALIASES.get(platform.strip().lower(), platform.strip().lower())
@@ -22,9 +66,11 @@ def _client_for(platform: str):
     return None
 
 
-@click.group()
-def oauth():
-    """Inspect and manage OAuth clients."""
+@click.group(invoke_without_command=True, help=OAUTH_GUIDE)
+@click.pass_context
+def oauth(ctx):
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
 
 
 @oauth.command("status")
@@ -44,10 +90,14 @@ def oauth_status():
         )
 
 
-@oauth.command("rotate")
-@click.argument("platform")
-def rotate(platform):
-    """Rotate a client secret and force that platform to reconnect."""
+@oauth.command("rotate", help=ROTATE_GUIDE)
+@click.argument("platform", required=False)
+@click.pass_context
+def rotate(ctx, platform):
+    if platform is None:
+        click.echo(ctx.get_help())
+        return
+
     client = _client_for(platform)
     if client is None:
         raise click.ClickException(f"Unknown platform: {platform}")
@@ -62,10 +112,14 @@ def rotate(platform):
     click.echo("Existing codes and tokens were revoked; reconnect the connector.")
 
 
-@click.command()
-@click.argument("platform")
-def revoke(platform):
-    """Revoke all codes and tokens for a platform."""
+@click.command(help=REVOKE_GUIDE)
+@click.argument("platform", required=False)
+@click.pass_context
+def revoke(ctx, platform):
+    if platform is None:
+        click.echo(ctx.get_help())
+        return
+
     client = _client_for(platform)
     if client is None:
         raise click.ClickException(f"Unknown platform: {platform}")
