@@ -96,14 +96,22 @@ export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
       <Card className="p-4">
         <h2 className="ds-title text-sm text-text-default">CLI actions</h2>
         <p className="mt-1 text-xs text-text-muted">
-          Only <code className="ds-mono">pod status</code> is available in the
-          CLI. Revocation uses the OAuth endpoint; rotation is not implemented
-          yet.
+          OAuth status and per-platform revocation/rotation are CLI-only in this
+          release. Rotation prints a new secret once; reconnect after rotating.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <code className="ds-mono rounded-[7px] border border-border-subtle bg-surface-sunken px-2.5 py-1.5 text-xs text-text-default">
-            pod status
-          </code>
+          {[
+            "pod oauth status",
+            "pod revoke <platform>",
+            "pod oauth rotate <platform>",
+          ].map((command) => (
+            <code
+              key={command}
+              className="ds-mono rounded-[7px] border border-border-subtle bg-surface-sunken px-2.5 py-1.5 text-xs text-text-default"
+            >
+              {command}
+            </code>
+          ))}
         </div>
       </Card>
     </section>

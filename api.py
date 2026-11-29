@@ -1,7 +1,5 @@
 import json
 import sqlite3
-from datetime import UTC, datetime
-
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
@@ -10,7 +8,6 @@ from starlette.routing import Mount, Route
 from auth import core, storage
 from auth.endpoints import app as auth_app
 from db import db_operations as db
-from db.database import get_connection
 from server import mcp
 from tunnel import control as tunnel_control
 from tunnel import status as tunnel_status
@@ -227,33 +224,7 @@ async def list_projects(_request):
 
 
 async def oauth_status(_request):
-    conn = get_connection()
-    now = datetime.now(UTC).isoformat()
-    clients = conn.execute(
-        "SELECT client_id, client_name FROM as_clients ORDER BY client_id"
-    ).fetchall()
-    result = []
-    for client in clients:
-        token = conn.execute(
-            """
-            SELECT created_at, last_used_at, expires_at
-            FROM as_tokens
-            WHERE client_id = ? AND token_type = 'access' AND revoked = 0 AND expires_at > ?
-            ORDER BY created_at DESC LIMIT 1
-            """,
-            (client["client_id"], now),
-        ).fetchone()
-        result.append(
-            {
-                "client_id": client["client_id"],
-                "client_name": client["client_name"],
-                "connected": token is not None,
-                "connected_at": token["created_at"] if token else None,
-                "last_used_at": token["last_used_at"] if token else None,
-                "expires_at": token["expires_at"] if token else None,
-            }
-        )
-    return await _json(result)
+    return await _json(storage.get_oauth_status())
 
 
 async def get_tunnel_status(_request):
