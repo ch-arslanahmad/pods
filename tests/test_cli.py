@@ -1,15 +1,17 @@
 """Functional tests for the `pod` CLI (Click) — happy paths, exit codes, errors."""
 
+import hashlib
 import importlib.machinery
 import importlib.util
 import sqlite3
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 
-from db import database, migrate
 import tunnel
+from db import database, migrate
 
 POD_PATH = Path(__file__).resolve().parent.parent / "pod"
 
@@ -45,6 +47,28 @@ def invoke(runner, args):
     result = runner.invoke(pod_cli.cli, args)
     assert result.exit_code == 0, f"{args} failed: {result.output} {result.exception}"
     return result
+
+
+def _seed_oauth_state(client_id="claude"):
+    conn = sqlite3.connect(database.DB_PATH)
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    conn.execute(
+        "INSERT INTO as_tokens (token_hash, client_id, token_type, expires_at) "
+        "VALUES (?, ?, 'access', ?)",
+        (f"token-{client_id}", client_id, future),
+    )
+    conn.execute(
+        "INSERT INTO as_codes (code_hash, client_id, redirect_uri, scope, "
+        "code_challenge, expires_at) VALUES (?, ?, ?, 'pods:read', 'challenge', ?)",
+        (
+            f"code-{client_id}",
+            client_id,
+            "https://claude.ai/api/mcp/auth_callback",
+            future,
+        ),
+    )
+    conn.commit()
+    conn.close()
 
 
 # --- happy path per command -------------------------------------------------
@@ -96,6 +120,65 @@ def test_version(runner):
     assert "pod, version" in result.output
 
 
+# --- OAuth CLI --------------------------------------------------------------
+
+
+def test_oauth_status_lists_clients(runner):
+    result = invoke(runner, ["oauth", "status"])
+    assert "claude" in result.output
+    assert "Claude Web" in result.output
+    assert "Not connected" in result.output
+
+
+def test_revoke_client_clears_tokens_and_codes(runner):
+    _seed_oauth_state()
+    result = invoke(runner, ["revoke", "claude"])
+    assert "Revoked" in result.output
+
+    conn = sqlite3.connect(database.DB_PATH)
+    revoked = conn.execute(
+        "SELECT revoked FROM as_tokens WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    codes = conn.execute(
+        "SELECT COUNT(*) FROM as_codes WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    conn.close()
+    assert revoked == 1
+    assert codes == 0
+
+
+def test_oauth_rotate_prints_secret_once_and_revokes(runner):
+    _seed_oauth_state()
+    conn = sqlite3.connect(database.DB_PATH)
+    old_hash = conn.execute(
+        "SELECT client_secret_hash FROM as_clients WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    conn.close()
+
+    result = invoke(runner, ["oauth", "rotate", "claude"])
+    lines = result.output.splitlines()
+    marker = next(i for i, line in enumerate(lines) if "shown once" in line)
+    secret = lines[marker + 1].strip()
+    assert "Copy this client secret now" in result.output
+    assert secret
+
+    conn = sqlite3.connect(database.DB_PATH)
+    new_hash = conn.execute(
+        "SELECT client_secret_hash FROM as_clients WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    revoked = conn.execute(
+        "SELECT revoked FROM as_tokens WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    codes = conn.execute(
+        "SELECT COUNT(*) FROM as_codes WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    conn.close()
+    assert new_hash == hashlib.sha256(secret.encode()).hexdigest()
+    assert new_hash != old_hash
+    assert revoked == 1
+    assert codes == 0
+
+
 # --- error cases ------------------------------------------------------------
 
 
@@ -110,3 +193,15 @@ def test_restore_missing_file_exits_2(runner, tmp_path):
     )
     assert result.exit_code == 2
     assert "Invalid value" in result.output
+
+
+def test_revoke_unknown_platform_fails(runner):
+    result = runner.invoke(pod_cli.cli, ["revoke", "nope"])
+    assert result.exit_code != 0
+    assert "Unknown platform" in result.output
+
+
+def test_rotate_unknown_platform_fails(runner):
+    result = runner.invoke(pod_cli.cli, ["oauth", "rotate", "nope"])
+    assert result.exit_code != 0
+    assert "Unknown platform" in result.output
