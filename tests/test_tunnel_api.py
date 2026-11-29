@@ -1,10 +1,8 @@
 """Tests for the tunnel status and control endpoints."""
 
 import pytest
-from starlette.testclient import TestClient
 
 import tunnel
-from api import create_app
 
 
 class FakeProvider:
@@ -25,12 +23,6 @@ class FakeProvider:
 
     def stop(self):
         self.url = None
-
-
-@pytest.fixture(scope="module")
-def client():
-    with TestClient(create_app()) as test_client:
-        yield test_client
 
 
 @pytest.fixture(autouse=True)
