@@ -60,7 +60,10 @@ export function AppHeader({
             </div>
           </button>
 
-          <nav aria-label="Primary" className="flex items-center gap-1">
+          <nav
+            aria-label="Primary"
+            className="flex min-w-0 items-center gap-1 overflow-x-auto"
+          >
             {NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id
 

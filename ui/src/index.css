@@ -114,6 +114,7 @@
   --o2-ink: #2B735D;
 
   --destructive: #B71C1C;
+  --on-destructive: #FFFFFF;
   --danger-hi: #c74e4e;
   --danger-lo: #9c1b1d;
   --danger-hover: #c74e4e;
@@ -169,6 +170,7 @@
   --o2-ink: #849BB5;
 
   --destructive: #FF3B30;
+  --on-destructive: #111111;
   --danger-hi: #f76862;
   --danger-lo: #e9372e;
   --danger-hover: #f47773;
@@ -199,8 +201,7 @@
   --muted-foreground: var(--text-muted);
   --accent: var(--surface-raised);
   --accent-foreground: var(--text-default);
-  --destructive: var(--destructive);
-  --destructive-foreground: #FFFFFF;
+  --destructive-foreground: var(--on-destructive);
   --border: var(--border-subtle);
   --input: var(--border-subtle);
   --ring: var(--action-primary);
