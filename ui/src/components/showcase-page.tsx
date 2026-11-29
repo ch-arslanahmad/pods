@@ -60,30 +60,32 @@ export function ShowcasePage() {
       </Card>
 
       <Card className="overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Title</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Project</TableHead>
-              <TableHead>Updated</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {INITIAL_PODS.slice(0, 5).map((pod) => (
-              <TableRow key={pod.id}>
-                <TableCell className="font-medium">{pod.title}</TableCell>
-                <TableCell className="text-text-muted capitalize">
-                  {pod.category}
-                </TableCell>
-                <TableCell className="text-text-muted">{pod.project}</TableCell>
-                <TableCell className="text-text-muted">
-                  {pod.updatedLabel}
-                </TableCell>
+        <div className="overflow-x-auto">
+          <Table className="min-w-[420px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Title</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead>Project</TableHead>
+                <TableHead>Updated</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {INITIAL_PODS.slice(0, 5).map((pod) => (
+                <TableRow key={pod.id}>
+                  <TableCell className="font-medium">{pod.title}</TableCell>
+                  <TableCell className="text-text-muted capitalize">
+                    {pod.category}
+                  </TableCell>
+                  <TableCell className="text-text-muted">{pod.project}</TableCell>
+                  <TableCell className="text-text-muted">
+                    {pod.updatedLabel}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </Card>
     </section>
   )
