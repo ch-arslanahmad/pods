@@ -271,10 +271,42 @@ def update_refresh_token_expiry(
     return True
 
 
+def get_oauth_status() -> list[dict]:
+    """Return connection status for every registered OAuth client."""
+    conn = get_connection()
+    now = datetime.now(UTC).isoformat()
+    clients = conn.execute(
+        "SELECT client_id, client_name FROM as_clients ORDER BY client_id"
+    ).fetchall()
+    result = []
+    for client in clients:
+        token = conn.execute(
+            """
+            SELECT created_at, last_used_at, expires_at
+            FROM as_tokens
+            WHERE client_id = ? AND token_type = 'access' AND revoked = 0 AND expires_at > ?
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (client["client_id"], now),
+        ).fetchone()
+        result.append(
+            {
+                "client_id": client["client_id"],
+                "client_name": client["client_name"],
+                "connected": token is not None,
+                "connected_at": token["created_at"] if token else None,
+                "last_used_at": token["last_used_at"] if token else None,
+                "expires_at": token["expires_at"] if token else None,
+            }
+        )
+    return result
+
+
 def revoke_client(client_id: str) -> bool:
-    """Revoke all active tokens for a specific client (pod revoke / RFC 7009)."""
+    """Revoke all codes and tokens for a client (pod revoke / RFC 7009)."""
     try:
         conn = get_connection()
+        conn.execute("DELETE FROM as_codes WHERE client_id = ?", (client_id,))
         conn.execute(
             "UPDATE as_tokens SET revoked = 1 WHERE client_id = ? AND revoked = 0",
             (client_id,),
@@ -285,6 +317,31 @@ def revoke_client(client_id: str) -> bool:
         conn.rollback()
 
         print(f"Error revoking tokens for client {client_id}: {e}")
+        return False
+
+
+def rotate_client_secret(client_id: str, secret_hash: str) -> bool:
+    """Replace a client secret and invalidate its pending codes and tokens."""
+    try:
+        conn = get_connection()
+        cursor = conn.execute(
+            "UPDATE as_clients SET client_secret_hash = ? WHERE client_id = ?",
+            (secret_hash, client_id),
+        )
+        if cursor.rowcount == 0:
+            conn.rollback()
+            return False
+        conn.execute("DELETE FROM as_codes WHERE client_id = ?", (client_id,))
+        conn.execute(
+            "UPDATE as_tokens SET revoked = 1 WHERE client_id = ? AND revoked = 0",
+            (client_id,),
+        )
+        conn.commit()
+        return True
+    except sql.Error as e:
+        conn.rollback()
+
+        print(f"Error rotating secret for client {client_id}: {e}")
         return False
 
 
