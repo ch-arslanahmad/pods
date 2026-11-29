@@ -20,6 +20,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@/components/ui/toggle-group"
+import { ProjectCombobox } from "@/components/project-combobox"
 import { SelectField } from "@/components/select-field"
 import { categoryLabel } from "@/lib/constants"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
@@ -256,12 +257,13 @@ export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
               >
                 Project
               </Label>
-              <SelectField
+              <ProjectCombobox
                 id="edit-pod-project"
                 value={editProject}
                 onValueChange={setEditProject}
                 options={projectOptions}
                 ariaLabel="Project"
+                placeholder="No project"
                 className="ds-mono w-full"
               />
             </div>
