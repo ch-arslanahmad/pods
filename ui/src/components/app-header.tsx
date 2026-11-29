@@ -1,4 +1,4 @@
-import { Github, Moon, Plus, Settings, Sun } from "lucide-react"
+import { Activity, Github, Moon, Plus, Settings, Sun } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { NAV_ITEMS } from "@/lib/constants"
@@ -7,7 +7,8 @@ import type { NavTab, Palette } from "@/lib/types"
 interface AppHeaderProps {
   palette: Palette
   activeTab: NavTab
-  selectedProjectDrilldown: string | null
+  health: "checking" | "online" | "offline"
+  counts: { pods: number; categories: number; connections: number }
   onTogglePalette: () => void
   onNavigate: (tab: NavTab) => void
   onGoToOverview: () => void
@@ -17,7 +18,8 @@ interface AppHeaderProps {
 export function AppHeader({
   palette,
   activeTab,
-  selectedProjectDrilldown,
+  health,
+  counts,
   onTogglePalette,
   onNavigate,
   onGoToOverview,
@@ -60,16 +62,7 @@ export function AppHeader({
 
           <nav aria-label="Primary" className="flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
-              const isActive =
-                (item.id === "overview" &&
-                  activeTab === "overview" &&
-                  !selectedProjectDrilldown) ||
-                (item.id === "all-pods" &&
-                  activeTab === "all-pods" &&
-                  !selectedProjectDrilldown) ||
-                (item.id === "projects" &&
-                  (activeTab === "projects" ||
-                    Boolean(selectedProjectDrilldown)))
+              const isActive = activeTab === item.id
 
               return (
                 <button
@@ -98,16 +91,41 @@ export function AppHeader({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <Button variant="secondary" size="icon" asChild>
-            <a
-              href="https://github.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="GitHub"
-              title="GitHub"
-            >
-              <Github className="size-4" />
-            </a>
+          <div className="mr-1 hidden items-center gap-2 text-[11px] text-text-muted xl:flex">
+            <span>{counts.pods} pods</span>
+            <span>{counts.categories} categories</span>
+            <span>{counts.connections} connected</span>
+          </div>
+
+          <div
+            className="hidden items-center gap-1.5 text-[11px] text-text-muted sm:flex"
+            title={`Server ${health}`}
+          >
+            <Activity
+              className={
+                health === "online"
+                  ? "size-3.5 text-action-primary"
+                  : "size-3.5 text-text-muted"
+              }
+            />
+            <span className="capitalize">{health}</span>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="icon"
+            nativeButton={false}
+            render={
+              <a
+                href="https://github.com"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="GitHub"
+                title="GitHub"
+              />
+            }
+          >
+            <Github className="size-4" />
           </Button>
 
           <Button

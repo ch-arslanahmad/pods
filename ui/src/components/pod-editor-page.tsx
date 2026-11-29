@@ -21,17 +21,14 @@ import {
   ToggleGroupItem,
 } from "@/components/ui/toggle-group"
 import { SelectField } from "@/components/select-field"
-import { CATEGORY_OPTIONS, PROJECTS } from "@/lib/constants"
+import { categoryLabel } from "@/lib/constants"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
-
-const PROJECT_OPTIONS = PROJECTS.map((project) => ({
-  value: project,
-  label: project,
-}))
 
 export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
   const {
     activePod,
+    categories,
+    projects,
     hasUnsavedChanges,
     editTitle,
     setEditTitle,
@@ -58,6 +55,15 @@ export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
 
   if (!activePod) return null
 
+  const categoryOptions = categories.map((category) => ({
+    value: category,
+    label: categoryLabel(category),
+  }))
+  const projectOptions = [
+    { value: "", label: "No project" },
+    ...projects.map((project) => ({ value: project, label: project })),
+  ]
+
   return (
     <section className="flex flex-col gap-4">
       <Card className="flex flex-row items-center justify-between gap-3 px-4 py-2.5">
@@ -71,9 +77,6 @@ export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
           >
             <ArrowLeft className="size-4" />
           </Button>
-          <span className="ds-title truncate text-sm text-text-default">
-            {activePod.title}
-          </span>
           {hasUnsavedChanges && (
             <Badge
               style={{
@@ -168,10 +171,9 @@ export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
               </Label>
 
               <ToggleGroup
-                type="single"
-                value={editorMode}
+                value={[editorMode]}
                 onValueChange={(value) => {
-                  if (value) setEditorMode(value as typeof editorMode)
+                  if (value[0]) setEditorMode(value[0] as typeof editorMode)
                 }}
                 spacing={0.5}
                 className="inline-flex items-center gap-0.5 rounded-[7px] border border-border-subtle bg-surface-sunken p-0.5"
@@ -241,7 +243,7 @@ export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
                 onValueChange={(value) =>
                   setEditCategory(value as typeof editCategory)
                 }
-                options={CATEGORY_OPTIONS}
+                options={categoryOptions}
                 ariaLabel="Category"
                 className="w-full"
               />
@@ -258,7 +260,7 @@ export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
                 id="edit-pod-project"
                 value={editProject}
                 onValueChange={setEditProject}
-                options={PROJECT_OPTIONS}
+                options={projectOptions}
                 ariaLabel="Project"
                 className="ds-mono w-full"
               />

@@ -12,16 +12,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { SelectField } from "@/components/select-field"
-import { CATEGORY_OPTIONS, PROJECTS } from "@/lib/constants"
+import { categoryLabel } from "@/lib/constants"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
-
-const PROJECT_OPTIONS = PROJECTS.map((project) => ({
-  value: project,
-  label: project,
-}))
 
 export function NewPodDialog({ workspace }: { workspace: PodsWorkspace }) {
   const {
+    categories,
+    projects,
     newPodOpen,
     setNewPodOpen,
     newTitle,
@@ -38,20 +35,31 @@ export function NewPodDialog({ workspace }: { workspace: PodsWorkspace }) {
     createPod,
   } = workspace
 
+  const categoryOptions = categories.map((category) => ({
+    value: category,
+    label: categoryLabel(category),
+  }))
+  const projectOptions = [
+    { value: "", label: "No project" },
+    ...projects.map((project) => ({ value: project, label: project })),
+  ]
+
   return (
     <Dialog open={newPodOpen} onOpenChange={setNewPodOpen}>
       <DialogContent showCloseButton={false} className="gap-0 space-y-4">
         <DialogHeader className="border-b border-border-subtle pb-3">
           <DialogTitle>New Pod</DialogTitle>
-          <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Close dialog"
-              title="Close dialog"
-            >
-              <X className="size-4" />
-            </Button>
+          <DialogClose
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close dialog"
+                title="Close dialog"
+              />
+            }
+          >
+            <X className="size-4" />
           </DialogClose>
         </DialogHeader>
 
@@ -91,7 +99,7 @@ export function NewPodDialog({ workspace }: { workspace: PodsWorkspace }) {
                 onValueChange={(value) =>
                   setNewCategory(value as typeof newCategory)
                 }
-                options={CATEGORY_OPTIONS}
+                options={categoryOptions}
                 className="w-full"
               />
             </div>
@@ -107,7 +115,7 @@ export function NewPodDialog({ workspace }: { workspace: PodsWorkspace }) {
                 id="new-pod-project"
                 value={selectedProjectDrilldown || newProject}
                 onValueChange={setNewProject}
-                options={PROJECT_OPTIONS}
+                options={projectOptions}
                 className="ds-mono w-full"
               />
             </div>

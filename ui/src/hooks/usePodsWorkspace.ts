@@ -1,7 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { KeyboardEvent } from "react"
+import { useLocation, useNavigate } from "react-router-dom"
 
-import { INITIAL_PODS } from "@/data/initialPods"
+import {
+  api,
+  type ConnectionStatus,
+  type TunnelActionResult,
+  type TunnelStatus,
+} from "@/lib/api"
+import { buildFtsQuery, dateDaysAgo, podFromApi } from "@/lib/pods"
 import type {
   Category,
   EditorMode,
@@ -13,7 +20,26 @@ import type {
   ViewMode,
 } from "@/lib/types"
 
+const PAGE_SIZE = 50
+
+const SORT_PARAMS: Record<SortBy, { sort_by: string; sort_order: string }> = {
+  "updated-desc": { sort_by: "updated_at", sort_order: "desc" },
+  "created-desc": { sort_by: "created_at", sort_order: "desc" },
+  "title-asc": { sort_by: "pod_name", sort_order: "asc" },
+}
+
+function tabForPath(pathname: string, inPod: boolean): NavTab {
+  if (inPod || pathname.startsWith("/pods")) return "all-pods"
+  if (pathname.startsWith("/projects")) return "projects"
+  if (pathname.startsWith("/connections")) return "connections"
+  if (pathname.startsWith("/tunnel")) return "tunnel"
+  return "overview"
+}
+
 export function usePodsWorkspace() {
+  const location = useLocation()
+  const routerNavigate = useNavigate()
+
   const [palette, setPalette] = useState<Palette>(() => {
     try {
       const saved = localStorage.getItem("ds.palette")
@@ -33,22 +59,61 @@ export function usePodsWorkspace() {
     }
   }, [palette])
 
-  const [pods, setPods] = useState<Pod[]>(INITIAL_PODS)
-  const [activeTab, setActiveTab] = useState<NavTab>("overview")
-  const [selectedProjectDrilldown, setSelectedProjectDrilldown] = useState<
-    string | null
-  >(null)
-  const [activePodId, setActivePodId] = useState<string | null>(null)
-  const [returnContext, setReturnContext] = useState<{
-    tab: NavTab
-    project: string | null
-  }>({ tab: "overview", project: null })
+  const [pods, setPods] = useState<Pod[]>([])
+  const [libraryPods, setLibraryPods] = useState<Pod[]>([])
+  const [categories, setCategories] = useState<string[]>([])
+  const [projects, setProjects] = useState<string[]>([])
+  const [connections, setConnections] = useState<ConnectionStatus[]>([])
+  const [tunnel, setTunnel] = useState<TunnelStatus>({ providers: [] })
+  const [health, setHealth] = useState<"checking" | "online" | "offline">(
+    "checking"
+  )
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [hasMore, setHasMore] = useState(false)
+  const [activePodDetail, setActivePodDetail] = useState<Pod | null>(null)
+
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("ds.pinned") ?? "[]")
+      return new Set<string>(Array.isArray(saved) ? saved : [])
+    } catch {
+      return new Set<string>()
+    }
+  })
+  const pinnedIdsRef = useRef(pinnedIds)
+  useEffect(() => {
+    pinnedIdsRef.current = pinnedIds
+    try {
+      localStorage.setItem("ds.pinned", JSON.stringify([...pinnedIds]))
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [pinnedIds])
+
+  const activePodId = useMemo(() => {
+    const match = location.pathname.match(/^\/pods\/([^/]+)$/)
+    return match ? decodeURIComponent(match[1]) : null
+  }, [location.pathname])
+  const selectedProjectDrilldown = useMemo(
+    () => new URLSearchParams(location.search).get("project"),
+    [location.search]
+  )
+  const activeTab = tabForPath(location.pathname, Boolean(activePodId))
 
   const [searchQuery, setSearchQuery] = useState("")
+  const [debouncedQuery, setDebouncedQuery] = useState("")
   const [selectedCategory, setSelectedCategory] = useState<"all" | Category>(
     "all"
   )
-  const [selectedProject, setSelectedProject] = useState("all")
+  const [projectFilter, setProjectFilter] = useState("all")
+  const selectedProject = selectedProjectDrilldown ?? projectFilter
+  const setSelectedProject = (value: string) => {
+    setProjectFilter(value)
+    if (selectedProjectDrilldown && value !== selectedProjectDrilldown) {
+      routerNavigate("/pods")
+    }
+  }
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("all")
   const [sortBy, setSortBy] = useState<SortBy>("updated-desc")
   const [viewMode, setViewMode] = useState<ViewMode>("grid")
@@ -59,7 +124,7 @@ export function usePodsWorkspace() {
   const [editTitle, setEditTitle] = useState("")
   const [editContent, setEditContent] = useState("")
   const [editCategory, setEditCategory] = useState<Category>("idea")
-  const [editProject, setEditProject] = useState("pods")
+  const [editProject, setEditProject] = useState("")
   const [editTags, setEditTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState("")
   const [editorMode, setEditorMode] = useState<EditorMode>("write")
@@ -67,12 +132,31 @@ export function usePodsWorkspace() {
   const [newPodOpen, setNewPodOpen] = useState(false)
   const [newTitle, setNewTitle] = useState("")
   const [newCategory, setNewCategory] = useState<Category>("idea")
-  const [newProject, setNewProject] = useState("pods")
+  const [newProject, setNewProject] = useState("")
   const [newContent, setNewContent] = useState("")
   const [newTagsText, setNewTagsText] = useState("")
 
   const [toast, setToast] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ ids: string[] } | null>(
+    null
+  )
   const toastTimer = useRef<number | null>(null)
+  const returnToRef = useRef("/pods")
+  const loadedPodIdRef = useRef<string | null>(null)
+  const deletedPodIdRef = useRef<string | null>(null)
+
+  const notify = useCallback((message: string) => {
+    setToast(message)
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2600)
+  }, [])
+
+  const showError = useCallback(
+    (reason: unknown) => {
+      notify(reason instanceof Error ? reason.message : "Unexpected error")
+    },
+    [notify]
+  )
 
   useEffect(
     () => () => {
@@ -81,63 +165,159 @@ export function usePodsWorkspace() {
     []
   )
 
-  const notify = (message: string) => {
-    setToast(message)
-    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(searchQuery), 250)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
+
+  const filterKey = [
+    debouncedQuery,
+    selectedCategory,
+    selectedProject,
+    timeFilter,
+    sortBy,
+  ].join("\u0000")
+  const [pageState, setPageState] = useState({ key: filterKey, value: 0 })
+  const page = pageState.key === filterKey ? pageState.value : 0
+  const setPage = (next: number | ((current: number) => number)) => {
+    const current = pageState.key === filterKey ? pageState.value : 0
+    const value = typeof next === "function" ? next(current) : next
+    setPageState({ key: filterKey, value })
   }
 
-  const activePod = useMemo(
-    () => pods.find((pod) => pod.id === activePodId) ?? null,
-    [pods, activePodId]
+  const refreshLibrary = useCallback(async () => {
+    try {
+      const raw = await api.listPods({ limit: 1000 })
+      setLibraryPods(raw.map((pod) => podFromApi(pod, pinnedIdsRef.current)))
+    } catch (reason) {
+      showError(reason)
+    }
+  }, [showError])
+
+  const refreshMeta = useCallback(async () => {
+    api
+      .ping()
+      .then(() => setHealth("online"))
+      .catch(() => setHealth("offline"))
+
+    try {
+      const [categoryList, projectList, connectionList, tunnelStatus] =
+        await Promise.all([
+          api.listCategories(),
+          api.listProjects(),
+          api.oauthStatus(),
+          api.tunnelStatus(),
+        ])
+      setCategories(categoryList)
+      setProjects(projectList)
+      setConnections(connectionList)
+      setTunnel(tunnelStatus)
+    } catch (reason) {
+      showError(reason)
+    }
+  }, [showError])
+
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- initial async load */
+    void refreshLibrary()
+    void refreshMeta()
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [refreshLibrary, refreshMeta])
+
+  const refreshPods = useCallback(
+    async (nextPage: number) => {
+      setLoading(true)
+      setError(null)
+      try {
+        const sort = SORT_PARAMS[sortBy]
+        const raw = await api.listPods({
+          query: buildFtsQuery(debouncedQuery),
+          category: selectedCategory === "all" ? undefined : selectedCategory,
+          project:
+            selectedProject === "all" || !selectedProject
+              ? undefined
+              : selectedProject,
+          created_after:
+            timeFilter === "all" ? undefined : dateDaysAgo(timeFilter === "7d" ? 7 : 30),
+          sort_by: sort.sort_by,
+          sort_order: sort.sort_order,
+          limit: PAGE_SIZE,
+          offset: nextPage * PAGE_SIZE,
+        })
+        const mapped = raw.map((pod) => podFromApi(pod, pinnedIdsRef.current))
+        setPods((prev) => (nextPage === 0 ? mapped : [...prev, ...mapped]))
+        setHasMore(raw.length === PAGE_SIZE)
+      } catch (reason) {
+        setPods([])
+        setHasMore(false)
+        setError(reason instanceof Error ? reason.message : "Unable to load pods")
+        showError(reason)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [debouncedQuery, selectedCategory, selectedProject, showError, sortBy, timeFilter]
   )
 
-  const loadEditorFromPod = (pod: Pod) => {
-    setEditTitle(pod.title)
-    setEditContent(pod.content)
-    setEditCategory(pod.category)
-    setEditProject(pod.project)
-    setEditTags([...pod.tags])
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async query load
+    void refreshPods(page)
+  }, [page, refreshPods])
+
+  const activePod = useMemo(() => {
+    const candidates =
+      activePodDetail && activePodDetail.id === activePodId
+        ? [activePodDetail, ...pods, ...libraryPods]
+        : [...pods, ...libraryPods]
+    return candidates.find((pod) => pod.id === activePodId) ?? null
+  }, [activePodDetail, activePodId, libraryPods, pods])
+
+  useEffect(() => {
+    if (!activePodId || activePod || deletedPodIdRef.current === activePodId) return
+    let cancelled = false
+    api
+      .getPod(activePodId)
+      .then((raw) => {
+        if (!cancelled) setActivePodDetail(podFromApi(raw, pinnedIdsRef.current))
+      })
+      .catch((reason) => {
+        if (cancelled) return
+        setActivePodDetail(null)
+        routerNavigate("/pods", { replace: true })
+        showError(reason)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activePod, activePodId, routerNavigate, showError])
+
+  useEffect(() => {
+    if (!activePod || loadedPodIdRef.current === activePod.id) return
+    loadedPodIdRef.current = activePod.id
+    setEditTitle(activePod.title)
+    setEditContent(activePod.content)
+    setEditCategory(activePod.category)
+    setEditProject(activePod.project)
+    setEditTags([])
     setTagInput("")
     setEditorMode("write")
-  }
-
-  const openPod = (pod: Pod) => {
-    setReturnContext({ tab: activeTab, project: selectedProjectDrilldown })
-    loadEditorFromPod(pod)
-    setActivePodId(pod.id)
-    setOpenMenuPodId(null)
-    window.scrollTo({ top: 0, behavior: "smooth" })
-  }
-
-  const backFromPod = () => {
-    setActivePodId(null)
-    setActiveTab(returnContext.tab)
-    setSelectedProjectDrilldown(returnContext.project)
-    setTagInput("")
-  }
+  }, [activePod])
 
   const hasUnsavedChanges = useMemo(() => {
     if (!activePod) return false
-    const tagsChanged =
-      editTags.length !== activePod.tags.length ||
-      editTags.some((tag, index) => tag !== activePod.tags[index])
-
     return (
       editTitle !== activePod.title ||
       editContent !== activePod.content ||
       editCategory !== activePod.category ||
       editProject !== activePod.project ||
-      tagsChanged
+      editTags.length > 0
     )
-  }, [activePod, editTitle, editContent, editCategory, editProject, editTags])
+  }, [activePod, editCategory, editContent, editProject, editTitle, editTags])
 
   const addEditTag = () => {
     const clean = tagInput.trim().replace(/^#+/, "").toLowerCase()
     if (!clean) return
-    setEditTags((prev) =>
-      prev.includes(clean) ? prev : [...prev, clean]
-    )
+    setEditTags((prev) => (prev.includes(clean) ? prev : [...prev, clean]))
     setTagInput("")
   }
 
@@ -152,109 +332,101 @@ export function usePodsWorkspace() {
     setEditTags((prev) => prev.filter((tag) => tag !== tagToRemove))
   }
 
-  const savePod = () => {
+  const savePod = async () => {
     if (!activePod) return
-    if (!editTitle.trim()) {
+    const title = editTitle.trim()
+    if (!title) {
       notify("Title is required")
       return
     }
+    if (title.length > 200) {
+      notify("Title must be 200 characters or fewer")
+      return
+    }
+    if (!editContent.trim()) {
+      notify("Content is required")
+      return
+    }
 
-    setPods((prev) =>
-      prev.map((pod) =>
-        pod.id === activePod.id
-          ? {
-              ...pod,
-              title: editTitle.trim(),
-              content: editContent,
-              category: editCategory,
-              project: editProject,
-              tags: editTags,
-              updatedAt: new Date().toISOString(),
-              updatedLabel: "Just now",
-              lastAction: "Edited",
-            }
-          : pod
+    try {
+      const updated = podFromApi(
+        await api.updatePod(activePod.id, {
+          pod_name: title,
+          content: editContent,
+          category: editCategory,
+          project: editProject || null,
+        }),
+        pinnedIdsRef.current
       )
-    )
-    notify("Pod saved")
+      setPods((prev) => prev.map((pod) => (pod.id === updated.id ? updated : pod)))
+      setLibraryPods((prev) =>
+        prev.map((pod) => (pod.id === updated.id ? updated : pod))
+      )
+      if (activePodDetail?.id === updated.id) setActivePodDetail(updated)
+      notify("Pod saved")
+    } catch (reason) {
+      showError(reason)
+    }
   }
 
   const discardPod = () => {
     if (!activePod) return
-    loadEditorFromPod(activePod)
+    loadedPodIdRef.current = null
+    setEditTitle(activePod.title)
+    setEditContent(activePod.content)
+    setEditCategory(activePod.category)
+    setEditProject(activePod.project)
+    setEditTags([])
+    setTagInput("")
     notify("Changes discarded")
   }
 
-  const deletePod = (podId: string) => {
-    setPods((prev) => prev.filter((pod) => pod.id !== podId))
-    setSelectedPodIds((prev) => prev.filter((id) => id !== podId))
-    if (activePodId === podId) backFromPod()
-    notify("Pod deleted")
+  const deletePod = (podId: string) => setPendingDelete({ ids: [podId] })
+
+  const confirmDeletePod = async () => {
+    if (!pendingDelete) return
+    const ids = pendingDelete.ids
+    try {
+      await Promise.all(ids.map((id) => api.deletePod(id)))
+      const deleted = new Set(ids)
+      if (activePodId && deleted.has(activePodId)) {
+        deletedPodIdRef.current = activePodId
+      }
+      setPods((prev) => prev.filter((pod) => !deleted.has(pod.id)))
+      setLibraryPods((prev) => prev.filter((pod) => !deleted.has(pod.id)))
+      if (activePodId && deleted.has(activePodId)) {
+        loadedPodIdRef.current = null
+        routerNavigate(returnToRef.current || "/pods", { replace: true })
+      }
+      notify(`Deleted ${ids.length} ${ids.length === 1 ? "pod" : "pods"}`)
+    } catch (reason) {
+      showError(reason)
+    } finally {
+      setPendingDelete(null)
+    }
   }
+
+  const cancelDeletePod = () => setPendingDelete(null)
 
   const togglePin = (podId: string) => {
-    setPods((prev) =>
-      prev.map((pod) =>
-        pod.id === podId ? { ...pod, pinned: !pod.pinned } : pod
-      )
-    )
-    notify("Pin updated")
+    const next = new Set(pinnedIdsRef.current)
+    const pinning = !next.has(podId)
+    if (pinning) next.add(podId)
+    else next.delete(podId)
+    pinnedIdsRef.current = next
+    setPinnedIds(next)
+    const update = (pod: Pod) =>
+      pod.id === podId ? { ...pod, pinned: pinning } : pod
+    setPods((prev) => prev.map(update))
+    setLibraryPods((prev) => prev.map(update))
+    setActivePodDetail((prev) => (prev ? update(prev) : prev))
+    notify(pinning ? "Pin added" : "Pin removed")
   }
 
-  const visiblePods = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-    const scopedProject =
-      selectedProjectDrilldown ||
-      (selectedProject !== "all" ? selectedProject : null)
-    const now = new Date("2026-11-28T22:00:00Z")
-
-    return pods
-      .filter((pod) => {
-        if (scopedProject && pod.project !== scopedProject) return false
-        if (selectedCategory !== "all" && pod.category !== selectedCategory)
-          return false
-
-        if (timeFilter === "7d" || timeFilter === "30d") {
-          const days =
-            (now.getTime() - new Date(pod.updatedAt).getTime()) /
-            (1000 * 60 * 60 * 24)
-          if (days > (timeFilter === "7d" ? 7 : 30)) return false
-        }
-
-        if (!query) return true
-        return (
-          pod.title.toLowerCase().includes(query) ||
-          pod.content.toLowerCase().includes(query) ||
-          pod.project.toLowerCase().includes(query) ||
-          pod.category.toLowerCase().includes(query) ||
-          pod.tags.some((tag) => tag.toLowerCase().includes(query))
-        )
-      })
-      .sort((a, b) => {
-        if (sortBy === "updated-desc")
-          return (
-            new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-          )
-        if (sortBy === "created-desc")
-          return (
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          )
-        if (sortBy === "title-asc") return a.title.localeCompare(b.title)
-        return 0
-      })
-  }, [
-    pods,
-    searchQuery,
-    selectedCategory,
-    selectedProject,
-    selectedProjectDrilldown,
-    timeFilter,
-    sortBy,
-  ])
+  const loadMore = () => setPage((current) => current + 1)
 
   const allVisibleSelected =
-    visiblePods.length > 0 &&
-    visiblePods.every((pod) => selectedPodIds.includes(pod.id))
+    pods.length > 0 && pods.every((pod) => selectedPodIds.includes(pod.id))
 
   const toggleSelectId = (id: string) => {
     setSelectedPodIds((prev) =>
@@ -263,7 +435,7 @@ export function usePodsWorkspace() {
   }
 
   const toggleSelectAllVisible = () => {
-    const visibleIds = visiblePods.map((pod) => pod.id)
+    const visibleIds = pods.map((pod) => pod.id)
     setSelectedPodIds((prev) =>
       allVisibleSelected
         ? prev.filter((id) => !visibleIds.includes(id))
@@ -272,86 +444,101 @@ export function usePodsWorkspace() {
   }
 
   const bulkDelete = () => {
-    setPods((prev) =>
-      prev.filter((pod) => !selectedPodIds.includes(pod.id))
-    )
-    notify(`Deleted ${selectedPodIds.length} pods`)
-    setSelectedPodIds([])
+    if (!selectedPodIds.length) return
+    setPendingDelete({ ids: [...selectedPodIds] })
   }
 
-  const bulkAssignProject = (targetProject: string) => {
-    if (!targetProject) return
-    setPods((prev) =>
-      prev.map((pod) =>
-        selectedPodIds.includes(pod.id)
-          ? { ...pod, project: targetProject, updatedLabel: "Just now" }
-          : pod
+  const bulkAssignProject = async (targetProject: string) => {
+    if (!targetProject || !selectedPodIds.length) return
+    try {
+      const updated = await Promise.all(
+        selectedPodIds.map((id) =>
+          api.updatePod(id, { project: targetProject }).then((pod) =>
+            podFromApi(pod, pinnedIdsRef.current)
+          )
+        )
       )
-    )
-    notify(`Moved ${selectedPodIds.length} pods to ${targetProject}`)
-    setSelectedPodIds([])
+      const byId = new Map(updated.map((pod) => [pod.id, pod]))
+      const apply = (pod: Pod) => byId.get(pod.id) ?? pod
+      setPods((prev) => prev.map(apply))
+      setLibraryPods((prev) => prev.map(apply))
+      setSelectedPodIds([])
+      notify(`Moved ${updated.length} pods to ${targetProject}`)
+    } catch (reason) {
+      showError(reason)
+    }
   }
 
-  const createPod = () => {
-    if (!newTitle.trim()) return
-    const parsedTags = newTagsText
-      .split(",")
-      .map((tag) => tag.trim().replace(/^#+/, "").toLowerCase())
-      .filter(Boolean)
-
-    const created: Pod = {
-      id: `pod-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      project: selectedProjectDrilldown || newProject,
-      content: newContent.trim(),
-      createdAt: "2026-11-28",
-      updatedAt: new Date().toISOString(),
-      updatedLabel: "Just now",
-      lastAction: "Created",
-      pinned: false,
-      tags: parsedTags.length ? parsedTags : [newCategory],
+  const createPod = async () => {
+    const title = newTitle.trim()
+    if (!title) {
+      notify("Title is required")
+      return
+    }
+    if (title.length > 200) {
+      notify("Title must be 200 characters or fewer")
+      return
+    }
+    if (!newContent.trim()) {
+      notify("Content is required")
+      return
     }
 
-    setPods((prev) => [created, ...prev])
-    setNewPodOpen(false)
-    setNewTitle("")
-    setNewContent("")
-    setNewTagsText("")
-    notify("Pod created")
+    try {
+      await api.createPod({
+        pod_name: title,
+        content: newContent.trim(),
+        category: newCategory,
+        project: selectedProjectDrilldown || newProject || null,
+      })
+      setNewPodOpen(false)
+      setNewTitle("")
+      setNewContent("")
+      setNewTagsText("")
+      notify("Pod created")
+      setPage(0)
+      await Promise.all([refreshPods(0), refreshLibrary()])
+    } catch (reason) {
+      showError(reason)
+    }
   }
 
   const openNewPodDialog = () => {
-    if (selectedProjectDrilldown) setNewProject(selectedProjectDrilldown)
+    setNewProject(selectedProjectDrilldown ?? "")
     setNewPodOpen(true)
   }
 
-  const drillIntoProject = (projectName: string) => {
-    setActivePodId(null)
-    setSelectedProjectDrilldown(projectName)
-    setSelectedProject(projectName)
-    setActiveTab("all-pods")
-    window.scrollTo({ top: 0, behavior: "smooth" })
+  const openPod = (pod: Pod) => {
+    returnToRef.current = `${location.pathname}${location.search}`
+    loadedPodIdRef.current = null
+    deletedPodIdRef.current = null
+    setOpenMenuPodId(null)
+    routerNavigate(`/pods/${pod.id}`)
   }
 
-  const goToOverview = () => {
-    setActivePodId(null)
-    setSelectedProjectDrilldown(null)
-    setSelectedProject("all")
-    setActiveTab("overview")
+  const backFromPod = () => routerNavigate(returnToRef.current || "/pods")
+
+  const drillIntoProject = (projectName: string) => {
+    setProjectFilter(projectName)
+    routerNavigate(`/pods?project=${encodeURIComponent(projectName)}`)
   }
+
+  const goToOverview = () => routerNavigate("/overview")
 
   const navigate = (tab: NavTab) => {
-    setActivePodId(null)
-    setSelectedProjectDrilldown(null)
-    if (tab === "all-pods") setSelectedProject("all")
-    setActiveTab(tab)
+    const paths: Record<NavTab, string> = {
+      overview: "/overview",
+      "all-pods": "/pods",
+      projects: "/projects",
+      connections: "/connections",
+      tunnel: "/tunnel",
+    }
+    routerNavigate(paths[tab])
   }
 
   const exitProjectDrilldown = () => {
-    setSelectedProjectDrilldown(null)
-    setSelectedProject("all")
-    setActiveTab("projects")
+    setProjectFilter("all")
+    routerNavigate("/projects")
   }
 
   const exitMultiSelect = () => {
@@ -375,24 +562,52 @@ export function usePodsWorkspace() {
     setTimeFilter("all")
   }
 
-  const quickIdeasCount = pods.filter((pod) => pod.category === "idea").length
-  const recentNotesCount = pods.filter(
+  const runTunnelAction = async (
+    action: "start" | "stop" | "restart",
+    provider: string
+  ) => {
+    try {
+      const result: TunnelActionResult = await api.tunnelAction(action, provider)
+      const status = await api.tunnelStatus()
+      setTunnel(status)
+      notify(
+        result.ok
+          ? `${provider} ${action} succeeded`
+          : result.error ?? `${provider} ${action} failed`
+      )
+    } catch (reason) {
+      showError(reason)
+    }
+  }
+
+  const quickIdeasCount = libraryPods.filter(
+    (pod) => pod.category === "idea"
+  ).length
+  const recentNotesCount = libraryPods.filter(
     (pod) => pod.category === "learning" || pod.category === "reference"
   ).length
-  const isPodCollectionView =
-    !activePod &&
-    (activeTab === "all-pods" || Boolean(selectedProjectDrilldown))
+  const isPodCollectionView = location.pathname === "/pods" && !activePodId
 
   return {
     palette,
     togglePalette: () =>
       setPalette((current) => (current === "nl" ? "nd" : "nl")),
     pods,
+    libraryPods,
+    categories,
+    projects,
+    connections,
+    tunnel,
+    health,
+    loading,
+    error,
+    hasMore,
+    loadMore,
     activeTab,
     selectedProjectDrilldown,
     activePod,
     hasUnsavedChanges,
-    visiblePods,
+    visiblePods: pods,
     allVisibleSelected,
     quickIdeasCount,
     recentNotesCount,
@@ -433,6 +648,9 @@ export function usePodsWorkspace() {
     savePod,
     discardPod,
     deletePod,
+    pendingDelete,
+    confirmDeletePod,
+    cancelDeletePod,
     togglePin,
     newPodOpen,
     setNewPodOpen,
@@ -461,6 +679,7 @@ export function usePodsWorkspace() {
     exitProjectDrilldown,
     exitMultiSelect,
     resetFilters,
+    runTunnelAction,
   }
 }
 
