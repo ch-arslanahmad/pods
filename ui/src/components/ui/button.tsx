@@ -31,6 +31,11 @@ const buttonVariants = cva(
         "icon-xs": "size-6 p-0 [&_svg]:size-3.5",
         "icon-sm": "size-8 p-0",
         "icon-lg": "size-9 p-0",
+        none: "",
+      },
+      motion: {
+        push: "",
+        still: "",
       },
     },
     defaultVariants: {
@@ -44,12 +49,13 @@ function Button({
   className,
   variant = "secondary",
   size = "default",
+  motion = "push",
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, motion, className }))}
       {...props}
     />
   )
