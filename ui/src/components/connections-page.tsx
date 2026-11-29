@@ -35,8 +35,8 @@ export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
               No connectors registered
             </p>
             <p className="text-xs text-text-muted">
-              Run <code className="ds-mono">pod oauth status</code> to inspect
-              the server configuration.
+              Run <code className="ds-mono">pod status</code> to inspect the
+              server configuration.
             </p>
           </div>
         ) : (
@@ -96,21 +96,14 @@ export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
       <Card className="p-4">
         <h2 className="ds-title text-sm text-text-default">CLI actions</h2>
         <p className="mt-1 text-xs text-text-muted">
-          Connection changes are CLI-only in this release.
+          Only <code className="ds-mono">pod status</code> is available in the
+          CLI. Revocation uses the OAuth endpoint; rotation is not implemented
+          yet.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {[
-            "pod oauth status",
-            "pod revoke <platform>",
-            "pod oauth rotate <platform>",
-          ].map((command) => (
-            <code
-              key={command}
-              className="ds-mono rounded-[7px] border border-border-subtle bg-surface-sunken px-2.5 py-1.5 text-xs text-text-default"
-            >
-              {command}
-            </code>
-          ))}
+          <code className="ds-mono rounded-[7px] border border-border-subtle bg-surface-sunken px-2.5 py-1.5 text-xs text-text-default">
+            pod status
+          </code>
         </div>
       </Card>
     </section>

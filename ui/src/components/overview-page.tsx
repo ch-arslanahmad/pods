@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { PodTable } from "@/components/pod-table"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
-import { PROJECT_DESCRIPTIONS } from "@/lib/constants"
+import { PROJECT_DESCRIPTION_PLACEHOLDER } from "@/lib/constants"
 
 const neutralBadgeStyle = {
   backgroundColor: "var(--surface-raised)",
@@ -128,8 +128,8 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
                   </div>
                   <Badge style={neutralBadgeStyle}>{count}</Badge>
                 </div>
-                <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
-                  {PROJECT_DESCRIPTIONS[project]}
+                <p className="line-clamp-2 text-[11px] leading-relaxed font-sans text-text-muted">
+                  {PROJECT_DESCRIPTION_PLACEHOLDER}
                 </p>
               </Card>
             )
