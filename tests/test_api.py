@@ -5,25 +5,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from starlette.testclient import TestClient
 
-from api import create_app
 from auth import core, storage
 from auth.storage import Token
 from db import database, migrate
-
-
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    """One app + TestClient for the whole module.
-
-    FastMCP's StreamableHTTPSessionManager can only run once per instance, so
-    the app's lifespan may be entered only once. Per-test DB isolation is
-    handled by fresh_db below — route handlers read database.DB_PATH at call time.
-    """
-    app = create_app()
-    with TestClient(app) as test_client:
-        yield test_client
 
 
 @pytest.fixture(autouse=True)
