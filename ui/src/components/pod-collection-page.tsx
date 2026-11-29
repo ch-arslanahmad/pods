@@ -161,6 +161,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
                 ariaLabel="Filter by project"
                 placeholder="All projects"
                 allowCreate={false}
+                className="w-40 text-sm"
               />
             )}
 

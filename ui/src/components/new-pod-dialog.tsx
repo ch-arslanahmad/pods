@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { ProjectCombobox } from "@/components/project-combobox"
 import { SelectField } from "@/components/select-field"
 import { categoryLabel } from "@/lib/constants"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
@@ -111,12 +112,14 @@ export function NewPodDialog({ workspace }: { workspace: PodsWorkspace }) {
               >
                 Project
               </Label>
-              <SelectField
+              <ProjectCombobox
                 id="new-pod-project"
                 value={selectedProjectDrilldown || newProject}
                 onValueChange={setNewProject}
                 options={projectOptions}
-                className="ds-mono w-full"
+                ariaLabel="Project"
+                placeholder="No project"
+                className="ds-mono w-32 text-sm"
               />
             </div>
           </div>
