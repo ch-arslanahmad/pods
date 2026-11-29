@@ -124,7 +124,7 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project) => {
+          {projects.slice(0, 3).map((project) => {
             const count = libraryPods.filter(
               (pod) => pod.project === project
             ).length
@@ -156,7 +156,7 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
       <div className="space-y-3">
         <h2 className="ds-title text-lg text-text-default">Recent Pods</h2>
         <PodTable
-          pods={libraryPods.slice(0, 4)}
+          pods={libraryPods.slice(0, 5)}
           multiSelectActive={false}
           selectedPodIds={[]}
           allVisibleSelected={false}
