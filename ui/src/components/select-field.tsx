@@ -24,7 +24,13 @@ export function SelectField({
   className,
 }: SelectFieldProps) {
   return (
-    <Select value={value} onValueChange={onValueChange}>
+    <Select
+      value={value}
+      items={options}
+      onValueChange={(nextValue) => {
+        if (nextValue !== null) onValueChange(nextValue)
+      }}
+    >
       <SelectTrigger id={id} aria-label={ariaLabel} className={className}>
         <SelectValue />
       </SelectTrigger>
