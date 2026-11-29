@@ -30,6 +30,10 @@ def make_pod(client, **overrides) -> dict:
     return res.json()["data"]
 
 
+def items(res) -> list:
+    return res.json()["data"]["items"]
+
+
 def issue_access_token() -> str:
     token = "a" * 43
     storage.save_token(
@@ -60,7 +64,11 @@ def test_list_pods_empty(client):
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
-    assert body["data"] == []
+    assert body["data"]["items"] == []
+    assert body["data"]["totalElements"] == 0
+    assert body["data"]["totalPages"] == 1
+    assert body["data"]["first"] is True
+    assert body["data"]["last"] is True
 
 
 def test_create_and_list_pods(client):
@@ -70,7 +78,7 @@ def test_create_and_list_pods(client):
 
     res = client.get("/api/pods")
     assert res.status_code == 200
-    data = res.json()["data"]
+    data = items(res)
     assert len(data) == 1
     assert data[0]["id"] == pod["id"]
 
@@ -80,13 +88,58 @@ def test_list_pods_filters(client):
     make_pod(client, pod_name="two", category="cat-b", project="proj-1")
 
     res = client.get("/api/pods", params={"category": "cat-a"})
-    assert [p["pod_name"] for p in res.json()["data"]] == ["one"]
+    assert [p["pod_name"] for p in items(res)] == ["one"]
 
     res = client.get("/api/pods", params={"project": "proj-1"})
-    assert len(res.json()["data"]) == 2
+    assert len(items(res)) == 2
 
     res = client.get("/api/pods", params={"query": "two"})
-    assert [p["pod_name"] for p in res.json()["data"]] == ["two"]
+    assert [p["pod_name"] for p in items(res)] == ["two"]
+
+
+def test_list_pods_page_number_pagination(client):
+    for index in range(1, 6):
+        make_pod(client, pod_name=f"p{index}", content=f"body {index}")
+
+    params = {"sort_by": "pod_name", "sort_order": "asc", "page": 2, "size": 2}
+    res = client.get("/api/pods", params=params)
+    data = res.json()["data"]
+    assert [pod["pod_name"] for pod in data["items"]] == ["p3", "p4"]
+    assert data["page"] == 2
+    assert data["size"] == 2
+    assert data["totalElements"] == 5
+    assert data["totalPages"] == 3
+    assert data["first"] is False
+    assert data["last"] is False
+
+    res = client.get("/api/pods", params={**params, "page": 3})
+    data = res.json()["data"]
+    assert [pod["pod_name"] for pod in data["items"]] == ["p5"]
+    assert data["last"] is True
+
+
+def test_legacy_limit_offset_maps_to_page(client):
+    for index in range(1, 4):
+        make_pod(client, pod_name=f"p{index}", content=f"body {index}")
+
+    res = client.get(
+        "/api/pods",
+        params={
+            "limit": 2,
+            "offset": 2,
+            "sort_by": "pod_name",
+            "sort_order": "asc",
+        },
+    )
+    data = res.json()["data"]
+    assert [pod["pod_name"] for pod in data["items"]] == ["p3"]
+    assert data["page"] == 2
+    assert data["size"] == 2
+
+
+def test_invalid_pagination_is_400(client):
+    assert client.get("/api/pods", params={"page": 0}).status_code == 400
+    assert client.get("/api/projects", params={"size": 0}).status_code == 400
 
 
 def test_create_pod_missing_field_is_400(client):
@@ -161,7 +214,27 @@ def test_list_projects(client):
     make_pod(client, project="proj-1")
     res = client.get("/api/projects")
     assert res.status_code == 200
-    assert res.json()["data"] == ["proj-1"]
+    assert items(res) == ["proj-1"]
+
+
+def test_list_projects_search_and_pagination(client):
+    for project in ("alpha-proj", "beta-proj", "gamma-proj", "other"):
+        make_pod(client, pod_name=f"pod-{project}", content="body", project=project)
+
+    res = client.get("/api/projects", params={"query": "proj", "page": 1, "size": 2})
+    data = res.json()["data"]
+    assert data["items"] == ["alpha-proj", "beta-proj"]
+    assert data["page"] == 1
+    assert data["size"] == 2
+    assert data["totalElements"] == 3
+    assert data["totalPages"] == 2
+    assert data["first"] is True
+    assert data["last"] is False
+
+    res = client.get("/api/projects", params={"query": "proj", "page": 2, "size": 2})
+    data = res.json()["data"]
+    assert data["items"] == ["gamma-proj"]
+    assert data["last"] is True
 
 
 def test_openapi_spec(client):

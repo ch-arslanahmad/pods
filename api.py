@@ -29,10 +29,12 @@ OPENAPI_SPEC = {
                     {"name": "project", "in": "query", "schema": {"type": "string"}, "description": "Filter by exact project"},
                     {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 1000}},
                     {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0}},
+                    {"name": "page", "in": "query", "schema": {"type": "integer", "default": 1, "minimum": 1}, "description": "1-based page number; takes precedence over limit/offset"},
+                    {"name": "size", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 1000}},
                     {"name": "created_after", "in": "query", "schema": {"type": "string"}, "description": "Only pods created on/after this date (YYYY-MM-DD)"},
                     {"name": "created_before", "in": "query", "schema": {"type": "string"}, "description": "Only pods created on/before this date (YYYY-MM-DD)"},
                 ],
-                "responses": {"200": {"description": "List of pods"}},
+                "responses": {"200": {"description": "Paginated pods with items, page, size, totalElements, totalPages, first, last"}},
             },
             "post": {
                 "summary": "Create a new pod",
@@ -87,7 +89,15 @@ OPENAPI_SPEC = {
             "get": {"summary": "List all distinct categories", "responses": {"200": {"description": "List of category strings"}}},
         },
         "/api/projects": {
-            "get": {"summary": "List all distinct projects", "responses": {"200": {"description": "List of project strings"}}},
+            "get": {
+                "summary": "List distinct projects",
+                "parameters": [
+                    {"name": "query", "in": "query", "schema": {"type": "string"}, "description": "Case-insensitive substring filter on project name"},
+                    {"name": "page", "in": "query", "schema": {"type": "integer", "default": 1, "minimum": 1}},
+                    {"name": "size", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 1000}},
+                ],
+                "responses": {"200": {"description": "Paginated projects with items, page, size, totalElements, totalPages, first, last"}},
+            },
         },
         "/api/oauth/status": {
             "get": {
@@ -145,24 +155,62 @@ async def _error(msg, status=400):
     return JSONResponse({"success": False, "error": msg}, status_code=status)
 
 
+def _page_params(params) -> tuple[int, int, int]:
+    """Return (page, size, offset). Legacy limit/offset stays supported."""
+    if "page" in params or "size" in params:
+        page = int(params.get("page", 1))
+        size = int(params.get("size", 50))
+        if page < 1 or not 1 <= size <= 1000:
+            raise ValueError("page must be >= 1 and size must be between 1 and 1000")
+        return page, size, (page - 1) * size
+
+    size = int(params.get("limit", 50))
+    offset = int(params.get("offset", 0))
+    if not 1 <= size <= 1000 or offset < 0:
+        raise ValueError("limit must be between 1 and 1000 and offset must be >= 0")
+    return offset // size + 1, size, offset
+
+
+def _page_payload(items, page: int, size: int, total: int) -> dict:
+    total_pages = max(1, (total + size - 1) // size)
+    return {
+        "items": items,
+        "page": page,
+        "size": size,
+        "totalElements": total,
+        "totalPages": total_pages,
+        "first": page == 1,
+        "last": page >= total_pages,
+    }
+
+
 async def ping(_request):
     return await _json("pong")
 
 
 async def list_pods(request):
     params = request.query_params
+    try:
+        page, size, offset = _page_params(params)
+    except ValueError as e:
+        return await _error(str(e))
+
+    filters = {
+        "query": params.get("query"),
+        "category": params.get("category"),
+        "project": params.get("project"),
+        "created_after": params.get("created_after"),
+        "created_before": params.get("created_before"),
+    }
     pods = db.find_pods(
-        query=params.get("query"),
-        category=params.get("category"),
-        project=params.get("project"),
-        limit=int(params.get("limit", 50)),
-        offset=int(params.get("offset", 0)),
-        created_after=params.get("created_after"),
-        created_before=params.get("created_before"),
+        **filters,
+        limit=size,
+        offset=offset,
         sort_by=params.get("sort_by", "created_at"),
         sort_order=params.get("sort_order", "desc"),
     )
-    return await _json(pods)
+    total = db.count_pods(**filters)
+    return await _json(_page_payload(pods, page, size, total))
 
 
 async def get_pod(request):
@@ -219,8 +267,17 @@ async def list_categories(_request):
     return await _json(db.list_categories())
 
 
-async def list_projects(_request):
-    return await _json(db.list_projects())
+async def list_projects(request):
+    params = request.query_params
+    try:
+        page, size, offset = _page_params(params)
+    except ValueError as e:
+        return await _error(str(e))
+
+    query = params.get("query")
+    projects = db.list_projects(query=query, limit=size, offset=offset)
+    total = db.count_projects(query)
+    return await _json(_page_payload(projects, page, size, total))
 
 
 async def oauth_status(_request):
