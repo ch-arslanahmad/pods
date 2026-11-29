@@ -23,6 +23,8 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
   const {
     libraryPods,
     projects,
+    totalPods,
+    totalProjects,
     quickIdeasCount,
     recentNotesCount,
     openPod,
@@ -46,25 +48,39 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-text-muted">
-              Total Pods
-            </span>
-            <FileText className="size-4 text-action-primary" />
-          </div>
-          <div className="ds-title mt-2 text-2xl">{libraryPods.length}</div>
-        </Card>
+        <button
+          type="button"
+          onClick={() => navigate("all-pods")}
+          className="w-full cursor-pointer text-left"
+          title="View all pods"
+        >
+          <Card className="h-full p-4 transition-colors hover:border-[var(--action-primary)]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-text-muted">
+                Total Pods
+              </span>
+              <FileText className="size-4 text-action-primary" />
+            </div>
+            <div className="ds-title mt-2 text-2xl">{totalPods}</div>
+          </Card>
+        </button>
 
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-text-muted">
-              Projects
-            </span>
-            <Layers className="size-4 text-accent-secondary" />
-          </div>
-          <div className="ds-title mt-2 text-2xl">{projects.length}</div>
-        </Card>
+        <button
+          type="button"
+          onClick={() => navigate("projects")}
+          className="w-full cursor-pointer text-left"
+          title="View all projects"
+        >
+          <Card className="h-full p-4 transition-colors hover:border-[var(--action-primary)]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-text-muted">
+                Projects
+              </span>
+              <Layers className="size-4 text-accent-secondary" />
+            </div>
+            <div className="ds-title mt-2 text-2xl">{totalProjects}</div>
+          </Card>
+        </button>
 
         <Card className="p-4">
           <div className="flex items-center justify-between">
@@ -122,13 +138,13 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <Folder className="size-4 shrink-0 text-action-primary" />
-                    <span className="ds-mono truncate text-xs font-semibold">
+                    <span className="ds-title truncate text-sm text-text-default">
                       {project}
                     </span>
                   </div>
                   <Badge style={neutralBadgeStyle}>{count}</Badge>
                 </div>
-                <p className="line-clamp-2 text-[11px] leading-relaxed font-sans text-text-muted">
+                <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
                   {PROJECT_DESCRIPTION_PLACEHOLDER}
                 </p>
               </Card>

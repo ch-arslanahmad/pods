@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom"
 
+import { AppBreadcrumbs } from "@/components/app-breadcrumbs"
 import { AppHeader } from "@/components/app-header"
 import { ConnectionsPage } from "@/components/connections-page"
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog"
@@ -35,7 +36,7 @@ export default function App() {
         activeTab={workspace.activeTab}
         health={workspace.health}
         counts={{
-          pods: workspace.libraryPods.length,
+          pods: workspace.totalPods,
           categories: workspace.categories.length,
           connections: workspace.connections.filter((c) => c.connected).length,
         }}
@@ -46,6 +47,7 @@ export default function App() {
       />
 
       <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-4 px-4 py-5 sm:px-6">
+        <AppBreadcrumbs workspace={workspace} />
         <Routes>
           <Route path="/" element={<Navigate to="/pods" replace />} />
           <Route path="/overview" element={<OverviewPage workspace={workspace} />} />
@@ -54,7 +56,13 @@ export default function App() {
             element={
               <ProjectsPage
                 pods={workspace.libraryPods}
-                projects={workspace.projects}
+                projects={workspace.projectResults}
+                totalProjects={workspace.projectPagination?.totalElements ?? workspace.totalProjects}
+                searchQuery={workspace.projectSearch}
+                onSearchChange={workspace.setProjectSearch}
+                page={workspace.projectPagination?.page ?? 1}
+                totalPages={workspace.projectPagination?.totalPages ?? 1}
+                onPageChange={workspace.goToProjectPage}
                 onDrillProject={workspace.drillIntoProject}
               />
             }

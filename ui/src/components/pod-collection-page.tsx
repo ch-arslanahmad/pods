@@ -13,8 +13,10 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Pager } from "@/components/pager"
 import { PodCard } from "@/components/pod-card"
 import { PodTable } from "@/components/pod-table"
+import { ProjectCombobox } from "@/components/project-combobox"
 import { SelectField } from "@/components/select-field"
 import { categoryLabel } from "@/lib/constants"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
@@ -40,8 +42,8 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
     categories,
     projects,
     loading,
-    hasMore,
-    loadMore,
+    podPagination,
+    goToPage,
     allVisibleSelected,
     searchQuery,
     setSearchQuery,
@@ -111,7 +113,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
                   borderColor: "var(--border-subtle)",
                 }}
               >
-                {visiblePods.length}
+                {podPagination?.totalElements ?? visiblePods.length}
               </Badge>
             </div>
           </div>
@@ -152,11 +154,13 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
             />
 
             {!selectedProjectDrilldown && (
-              <SelectField
+              <ProjectCombobox
                 value={selectedProject}
                 onValueChange={setSelectedProject}
                 options={projectFilters}
                 ariaLabel="Filter by project"
+                placeholder="All projects"
+                allowCreate={false}
               />
             )}
 
@@ -228,7 +232,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
           </div>
 
           <div className="flex items-center gap-2">
-            <SelectField
+            <ProjectCombobox
               value={MOVE_TO_PROJECT}
               onValueChange={(value) => {
                 if (value !== MOVE_TO_PROJECT) bulkAssignProject(value)
@@ -241,6 +245,8 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
                 })),
               ]}
               ariaLabel="Move selected pods to project"
+              placeholder="Move to project..."
+              className="w-44"
             />
             <Button
               variant="destructive"
@@ -311,17 +317,14 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
         />
       )}
 
-      {hasMore && (
-        <div className="flex justify-center">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={loadMore}
-            disabled={loading}
-          >
-            Load more
-          </Button>
-        </div>
+      {podPagination && podPagination.totalElements > 0 && (
+        <Pager
+          page={podPagination.page}
+          totalPages={podPagination.totalPages}
+          totalElements={podPagination.totalElements}
+          onPageChange={goToPage}
+          disabled={loading}
+        />
       )}
     </section>
   )
