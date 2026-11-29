@@ -1,8 +1,8 @@
-import { ArrowRight, Folder } from "lucide-react"
+import { Folder } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import { PROJECT_DESCRIPTIONS } from "@/lib/constants"
+import { PROJECT_DESCRIPTION_PLACEHOLDER } from "@/lib/constants"
 import type { Pod } from "@/lib/types"
 
 interface ProjectsPageProps {
@@ -35,7 +35,7 @@ export function ProjectsPage({
             <Card
               key={project}
               onClick={() => onDrillProject(project)}
-              className="flex cursor-pointer flex-col justify-between gap-4 p-5 hover:border-[var(--action-primary)]"
+              className="flex cursor-pointer flex-col gap-3 p-5 hover:border-[var(--action-primary)]"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -55,12 +55,9 @@ export function ProjectsPage({
                     {count} pods
                   </Badge>
                 </div>
-                <p className="text-xs leading-relaxed text-text-muted">
-                  {PROJECT_DESCRIPTIONS[project]}
+                <p className="line-clamp-2 text-[11px] leading-relaxed font-sans text-text-muted">
+                  {PROJECT_DESCRIPTION_PLACEHOLDER}
                 </p>
-              </div>
-              <div className="flex justify-end text-action-primary">
-                <ArrowRight className="size-4" />
               </div>
             </Card>
           )

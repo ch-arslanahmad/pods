@@ -29,17 +29,8 @@ export const PROJECTS = [
   "personal-portfolio",
 ]
 
-export const PROJECT_DESCRIPTIONS: Record<string, string> = {
-  pods: "Core knowledge workspace, search/filter tooling, and pod editor workflows.",
-  workbase:
-    "Team workspace permissions, RBAC policies, and operational runbooks.",
-  "dyno-matching-app":
-    "Real-time matching engine ideas, dispatch reliability, and routing notes.",
-  "career-counselor-ai":
-    "Skill progression graphs, structured learning paths, and evaluation notes.",
-  "personal-portfolio":
-    "Case study drafts, editorial copy, and personal engineering notes.",
-}
+export const PROJECT_DESCRIPTION_PLACEHOLDER =
+  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
 
 export const NAV_ITEMS: { id: NavTab; label: string }[] = [
   { id: "overview", label: "Overview" },
