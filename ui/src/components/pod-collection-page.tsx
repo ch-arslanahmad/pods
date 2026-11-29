@@ -16,20 +16,10 @@ import { Input } from "@/components/ui/input"
 import { PodCard } from "@/components/pod-card"
 import { PodTable } from "@/components/pod-table"
 import { SelectField } from "@/components/select-field"
-import { CATEGORIES, PROJECTS } from "@/lib/constants"
+import { categoryLabel } from "@/lib/constants"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
 
 const MOVE_TO_PROJECT = "__move__"
-
-const CATEGORY_FILTERS = CATEGORIES.map((category) => ({
-  value: category.key,
-  label: category.label,
-}))
-
-const PROJECT_FILTERS = [
-  { value: "all", label: "All Projects" },
-  ...PROJECTS.map((project) => ({ value: project, label: project })),
-]
 
 const TIME_FILTERS = [
   { value: "all", label: "All Time" },
@@ -47,6 +37,11 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
   const {
     selectedProjectDrilldown,
     visiblePods,
+    categories,
+    projects,
+    loading,
+    hasMore,
+    loadMore,
     allVisibleSelected,
     searchQuery,
     setSearchQuery,
@@ -76,6 +71,18 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
     togglePin,
     deletePod,
   } = workspace
+
+  const categoryFilters = [
+    { value: "all", label: "All Categories" },
+    ...categories.map((category) => ({
+      value: category,
+      label: categoryLabel(category),
+    })),
+  ]
+  const projectFilters = [
+    { value: "all", label: "All Projects" },
+    ...projects.map((project) => ({ value: project, label: project })),
+  ]
 
   return (
     <section className="flex flex-col gap-4">
@@ -140,7 +147,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
               onValueChange={(value) =>
                 setSelectedCategory(value as typeof selectedCategory)
               }
-              options={CATEGORY_FILTERS}
+              options={categoryFilters}
               ariaLabel="Filter by category"
             />
 
@@ -148,7 +155,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
               <SelectField
                 value={selectedProject}
                 onValueChange={setSelectedProject}
-                options={PROJECT_FILTERS}
+                options={projectFilters}
                 ariaLabel="Filter by project"
               />
             )}
@@ -228,7 +235,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
               }}
               options={[
                 { value: MOVE_TO_PROJECT, label: "Move to project..." },
-                ...PROJECTS.map((project) => ({
+                ...projects.map((project) => ({
                   value: project,
                   label: project,
                 })),
@@ -261,11 +268,15 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
       {visiblePods.length === 0 ? (
         <Card className="space-y-3 p-8 text-center">
           <p className="text-xs font-medium text-text-muted">
-            No pods match the current search or filter criteria.
+            {loading
+              ? "Loading pods…"
+              : "No pods match the current search or filter criteria."}
           </p>
-          <Button variant="secondary" size="sm" onClick={resetFilters}>
-            Reset filters
-          </Button>
+          {!loading && (
+            <Button variant="secondary" size="sm" onClick={resetFilters}>
+              Reset filters
+            </Button>
+          )}
         </Card>
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -298,6 +309,19 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
           onTogglePin={togglePin}
           onDelete={deletePod}
         />
+      )}
+
+      {hasMore && (
+        <div className="flex justify-center">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={loadMore}
+            disabled={loading}
+          >
+            Load more
+          </Button>
+        </div>
       )}
     </section>
   )

@@ -1,15 +1,22 @@
+import { Navigate, Route, Routes } from "react-router-dom"
+
 import { AppHeader } from "@/components/app-header"
+import { ConnectionsPage } from "@/components/connections-page"
+import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog"
 import { NewPodDialog } from "@/components/new-pod-dialog"
 import { OverviewPage } from "@/components/overview-page"
 import { PodCollectionPage } from "@/components/pod-collection-page"
 import { PodEditorPage } from "@/components/pod-editor-page"
 import { ProjectsPage } from "@/components/projects-page"
+import { ShowcasePage } from "@/components/showcase-page"
 import { ToastBanner } from "@/components/toast-banner"
+import { TunnelPage } from "@/components/tunnel-page"
+import { Card } from "@/components/ui/card"
 import { usePodsWorkspace } from "@/hooks/usePodsWorkspace"
 
 export default function App() {
   const workspace = usePodsWorkspace()
-  const { activePod, activeTab, selectedProjectDrilldown, toast } = workspace
+  const { activePod, toast } = workspace
 
   return (
     <div
@@ -25,8 +32,13 @@ export default function App() {
 
       <AppHeader
         palette={workspace.palette}
-        activeTab={activeTab}
-        selectedProjectDrilldown={selectedProjectDrilldown}
+        activeTab={workspace.activeTab}
+        health={workspace.health}
+        counts={{
+          pods: workspace.libraryPods.length,
+          categories: workspace.categories.length,
+          connections: workspace.connections.filter((c) => c.connected).length,
+        }}
         onTogglePalette={workspace.togglePalette}
         onNavigate={workspace.navigate}
         onGoToOverview={workspace.goToOverview}
@@ -34,29 +46,44 @@ export default function App() {
       />
 
       <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-4 px-4 py-5 sm:px-6">
-        {activePod && <PodEditorPage workspace={workspace} />}
-
-        {!activePod &&
-          activeTab === "overview" &&
-          !selectedProjectDrilldown && (
-            <OverviewPage workspace={workspace} />
-          )}
-
-        {!activePod &&
-          activeTab === "projects" &&
-          !selectedProjectDrilldown && (
-            <ProjectsPage
-              pods={workspace.pods}
-              onDrillProject={workspace.drillIntoProject}
-            />
-          )}
-
-        {workspace.isPodCollectionView && (
-          <PodCollectionPage workspace={workspace} />
-        )}
+        <Routes>
+          <Route path="/" element={<Navigate to="/pods" replace />} />
+          <Route path="/overview" element={<OverviewPage workspace={workspace} />} />
+          <Route
+            path="/projects"
+            element={
+              <ProjectsPage
+                pods={workspace.libraryPods}
+                projects={workspace.projects}
+                onDrillProject={workspace.drillIntoProject}
+              />
+            }
+          />
+          <Route path="/pods" element={<PodCollectionPage workspace={workspace} />} />
+          <Route
+            path="/pods/:id"
+            element={
+              activePod ? (
+                <PodEditorPage workspace={workspace} />
+              ) : (
+                <Card className="p-5 text-xs text-text-muted">
+                  Loading pod…
+                </Card>
+              )
+            }
+          />
+          <Route
+            path="/connections"
+            element={<ConnectionsPage workspace={workspace} />}
+          />
+          <Route path="/tunnel" element={<TunnelPage workspace={workspace} />} />
+          <Route path="/showcase" element={<ShowcasePage />} />
+          <Route path="*" element={<Navigate to="/pods" replace />} />
+        </Routes>
       </main>
 
       <NewPodDialog workspace={workspace} />
+      <DeleteConfirmationDialog workspace={workspace} />
     </div>
   )
 }

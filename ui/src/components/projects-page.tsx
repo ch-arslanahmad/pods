@@ -2,15 +2,20 @@ import { ArrowRight, Folder } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import { PROJECTS, PROJECT_DESCRIPTIONS } from "@/lib/constants"
+import { PROJECT_DESCRIPTIONS } from "@/lib/constants"
 import type { Pod } from "@/lib/types"
 
 interface ProjectsPageProps {
   pods: Pod[]
+  projects: string[]
   onDrillProject: (project: string) => void
 }
 
-export function ProjectsPage({ pods, onDrillProject }: ProjectsPageProps) {
+export function ProjectsPage({
+  pods,
+  projects,
+  onDrillProject,
+}: ProjectsPageProps) {
   return (
     <section className="flex flex-col gap-4">
       <div>
@@ -23,7 +28,7 @@ export function ProjectsPage({ pods, onDrillProject }: ProjectsPageProps) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {PROJECTS.map((project) => {
+        {projects.map((project) => {
           const count = pods.filter((pod) => pod.project === project).length
 
           return (

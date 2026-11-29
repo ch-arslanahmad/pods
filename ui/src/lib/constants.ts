@@ -17,6 +17,10 @@ export const CATEGORY_OPTIONS = CATEGORIES.filter(
   (category) => category.key !== "all"
 ).map((category) => ({ value: category.key, label: category.label }))
 
+export function categoryLabel(key: string): string {
+  return CATEGORIES.find((category) => category.key === key)?.label ?? key
+}
+
 export const PROJECTS = [
   "pods",
   "workbase",
@@ -39,8 +43,10 @@ export const PROJECT_DESCRIPTIONS: Record<string, string> = {
 
 export const NAV_ITEMS: { id: NavTab; label: string }[] = [
   { id: "overview", label: "Overview" },
-  { id: "all-pods", label: "All Pods" },
+  { id: "all-pods", label: "Pods" },
   { id: "projects", label: "Projects" },
+  { id: "connections", label: "Connections" },
+  { id: "tunnel", label: "Tunnel" },
 ]
 
 export function getCategoryBadgeStyle(category: Category): CSSProperties {

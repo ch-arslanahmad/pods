@@ -22,7 +22,12 @@ export interface Pod {
 }
 
 export type Palette = "nl" | "nd"
-export type NavTab = "overview" | "all-pods" | "projects"
+export type NavTab =
+  | "overview"
+  | "all-pods"
+  | "projects"
+  | "connections"
+  | "tunnel"
 export type TimeFilter = "all" | "7d" | "30d"
 export type SortBy = "updated-desc" | "created-desc" | "title-asc"
 export type ViewMode = "grid" | "table"

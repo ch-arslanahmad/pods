@@ -11,10 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { PodTable } from "@/components/pod-table"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
-import {
-  PROJECTS,
-  PROJECT_DESCRIPTIONS,
-} from "@/lib/constants"
+import { PROJECT_DESCRIPTIONS } from "@/lib/constants"
 
 const neutralBadgeStyle = {
   backgroundColor: "var(--surface-raised)",
@@ -24,7 +21,8 @@ const neutralBadgeStyle = {
 
 export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
   const {
-    pods,
+    libraryPods,
+    projects,
     quickIdeasCount,
     recentNotesCount,
     openPod,
@@ -55,7 +53,7 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
             </span>
             <FileText className="size-4 text-action-primary" />
           </div>
-          <div className="ds-title mt-2 text-2xl">{pods.length}</div>
+          <div className="ds-title mt-2 text-2xl">{libraryPods.length}</div>
         </Card>
 
         <Card className="p-4">
@@ -65,7 +63,7 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
             </span>
             <Layers className="size-4 text-accent-secondary" />
           </div>
-          <div className="ds-title mt-2 text-2xl">{PROJECTS.length}</div>
+          <div className="ds-title mt-2 text-2xl">{projects.length}</div>
         </Card>
 
         <Card className="p-4">
@@ -110,8 +108,10 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {PROJECTS.map((project) => {
-            const count = pods.filter((pod) => pod.project === project).length
+          {projects.map((project) => {
+            const count = libraryPods.filter(
+              (pod) => pod.project === project
+            ).length
 
             return (
               <Card
@@ -140,7 +140,7 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
       <div className="space-y-3">
         <h2 className="ds-title text-lg text-text-default">Recent Pods</h2>
         <PodTable
-          pods={pods.slice(0, 4)}
+          pods={libraryPods.slice(0, 4)}
           multiSelectActive={false}
           selectedPodIds={[]}
           allVisibleSelected={false}
