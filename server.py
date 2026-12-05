@@ -150,7 +150,13 @@ if __name__ == "__main__":
 
     if args.http:
         import uvicorn
+        from pathlib import Path
         from api import create_app
+
+        ui_index = Path(__file__).resolve().parent / "ui" / "dist" / "index.html"
+        if not ui_index.is_file():
+            print("warning: Pods UI is not built; run: cd ui && pnpm install && pnpm build", file=sys.stderr, flush=True)
+
         app = create_app()
         uvicorn.run(app, host=args.host, port=args.port)
     else:

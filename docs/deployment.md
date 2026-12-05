@@ -6,14 +6,17 @@
 # stdio mode (OpenCode, Claude Desktop, Cursor)
 .venv/bin/python server.py
 
-# HTTP mode (MCP SSE + REST API on same port)
+# HTTP mode (MCP SSE + REST API + UI on same port)
 .venv/bin/python server.py --http
+
+# Build UI once or after UI changes
+(cd ui && pnpm install && pnpm build)
 
 # With seed data
 .venv/bin/python server.py --http --seed
 ```
 
-Listens on `0.0.0.0:8000` in HTTP mode.
+Listens on `0.0.0.0:8000` in HTTP mode. The UI is at `http://localhost:8000/ui/`; `/` redirects to it. OAuth discovery remains at root-level `/.well-known/*` endpoints.
 
 ## OpenCode (stdio)
 
