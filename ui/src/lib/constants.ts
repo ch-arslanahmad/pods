@@ -29,9 +29,6 @@ export const PROJECTS = [
   "personal-portfolio",
 ]
 
-export const PROJECT_DESCRIPTION_PLACEHOLDER =
-  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
-
 export const NAV_ITEMS: { id: NavTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "all-pods", label: "Pods" },

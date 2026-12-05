@@ -11,7 +11,6 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { PodTable } from "@/components/pod-table"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
-import { PROJECT_DESCRIPTION_PLACEHOLDER } from "@/lib/constants"
 
 const neutralBadgeStyle = {
   backgroundColor: "var(--surface-raised)",
@@ -22,11 +21,19 @@ const neutralBadgeStyle = {
 export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
   const {
     libraryPods,
+    libraryLoading,
     projects,
+    metaLoading,
     totalPods,
     totalProjects,
     quickIdeasCount,
     recentNotesCount,
+    setSelectedCategory,
+    setSelectedProject,
+    setSearchQuery,
+    setSortBy,
+    setTimeFilter,
+    openNewPodDialog,
     openPod,
     drillIntoProject,
     navigate,
@@ -35,6 +42,24 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
     togglePin,
     deletePod,
   } = workspace
+
+  const openIdeaPods = () => {
+    setSearchQuery("")
+    setSelectedProject("all")
+    setTimeFilter("all")
+    setSortBy("updated-desc")
+    setSelectedCategory("idea")
+    navigate("all-pods")
+  }
+
+  const openRecentPods = () => {
+    setSearchQuery("")
+    setSelectedProject("all")
+    setTimeFilter("all")
+    setSortBy("updated-desc")
+    setSelectedCategory("all")
+    navigate("all-pods")
+  }
 
   return (
     <section className="flex flex-col gap-6">
@@ -82,32 +107,43 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
           </Card>
         </button>
 
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-text-muted">
-              Quick Ideas
-            </span>
-            <Sparkles className="size-4 text-accent-opt1" />
-          </div>
-          <div className="ds-title mt-2 text-2xl">{quickIdeasCount}</div>
-          <p className="mt-1.5 text-[11px] leading-snug text-text-muted">
-            Early concepts and experiments ready to shape into specs or tasks.
-          </p>
-        </Card>
+        <button
+          type="button"
+          onClick={openIdeaPods}
+          aria-label="View quick idea pods"
+          className="rounded-[12px] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary"
+        >
+          <Card className="h-full p-4 transition-colors hover:border-[var(--action-primary)]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-text-muted">Quick Ideas</span>
+              <Sparkles className="size-4 text-accent-opt1" />
+            </div>
+            <div className="ds-title mt-2 text-2xl">{quickIdeasCount}</div>
+            <p className="mt-1.5 flex items-center justify-between gap-2 text-[11px] leading-snug text-text-muted">
+              <span>Early concepts and experiments</span>
+              <ArrowRight className="size-3.5 shrink-0 text-action-primary" />
+            </p>
+          </Card>
+        </button>
 
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-text-muted">
-              Recent Notes
-            </span>
-            <Clock className="size-4 text-accent-opt2" />
-          </div>
-          <div className="ds-title mt-2 text-2xl">{recentNotesCount}</div>
-          <p className="mt-1.5 text-[11px] leading-snug text-text-muted">
-            Learning takeaways and reference lookups for fast recall across
-            builds.
-          </p>
-        </Card>
+        <button
+          type="button"
+          onClick={openRecentPods}
+          aria-label="View recently updated pods"
+          className="rounded-[12px] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary"
+        >
+          <Card className="h-full p-4 transition-colors hover:border-[var(--action-primary)]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-text-muted">Recent Notes</span>
+              <Clock className="size-4 text-accent-opt2" />
+            </div>
+            <div className="ds-title mt-2 text-2xl">{recentNotesCount}</div>
+            <p className="mt-1.5 flex items-center justify-between gap-2 text-[11px] leading-snug text-text-muted">
+              <span>Learning and reference memories</span>
+              <ArrowRight className="size-3.5 shrink-0 text-action-primary" />
+            </p>
+          </Card>
+        </button>
       </div>
 
       <div className="space-y-3">
@@ -123,38 +159,66 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.slice(0, 3).map((project) => {
+        {metaLoading ? (
+          <Card className="p-5 text-xs text-text-muted">Loading projects…</Card>
+        ) : projects.length === 0 ? (
+          <Card className="flex flex-col items-start gap-2 p-5">
+            <p className="text-sm font-medium text-text-default">No projects yet</p>
+            <p className="text-xs text-text-muted">
+              Add a project to a pod and it will appear here.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate("all-pods")}
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-action-primary hover:underline"
+            >
+              Browse pods <ArrowRight className="size-3.5" />
+            </button>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.slice(0, 3).map((project) => {
             const count = libraryPods.filter(
               (pod) => pod.project === project
             ).length
 
             return (
-              <Card
-                key={project}
-                onClick={() => drillIntoProject(project)}
-                className="flex cursor-pointer flex-col justify-between gap-3 p-4 hover:border-[var(--action-primary)]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
+              <Card key={project} className="p-0 transition-colors hover:border-[var(--action-primary)]">
+                <button
+                  type="button"
+                  onClick={() => drillIntoProject(project)}
+                  className="flex w-full items-center justify-between gap-2 rounded-[12px] p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
                     <Folder className="size-4 shrink-0 text-action-primary" />
-                    <span className="ds-title truncate text-sm text-text-default">
-                      {project}
-                    </span>
-                  </div>
-                  <Badge style={neutralBadgeStyle}>{count}</Badge>
-                </div>
-                <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
-                  {PROJECT_DESCRIPTION_PLACEHOLDER}
-                </p>
+                    <span className="ds-title truncate text-sm text-text-default">{project}</span>
+                  </span>
+                  <Badge style={neutralBadgeStyle}>{count} pods</Badge>
+                </button>
               </Card>
             )
-          })}
-        </div>
+            })}
+          </div>
+        )}
       </div>
 
       <div className="space-y-3">
         <h2 className="ds-title text-lg text-text-default">Recent Pods</h2>
+        {libraryLoading ? (
+          <Card className="p-5 text-xs text-text-muted">Loading recent pods…</Card>
+        ) : libraryPods.length === 0 ? (
+          <Card className="flex flex-col items-start gap-2 p-5">
+            <p className="text-sm font-medium text-text-default">No pods yet</p>
+            <p className="text-xs text-text-muted">Create a pod to start building your workspace memory.</p>
+            <button
+              type="button"
+              onClick={openNewPodDialog}
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-action-primary hover:underline"
+            >
+              Create your first pod <ArrowRight className="size-3.5" />
+            </button>
+          </Card>
+        ) : (
         <PodTable
           pods={libraryPods.slice(0, 5)}
           multiSelectActive={false}
@@ -168,6 +232,7 @@ export function OverviewPage({ workspace }: { workspace: PodsWorkspace }) {
           onTogglePin={togglePin}
           onDelete={deletePod}
         />
+        )}
       </div>
     </section>
   )

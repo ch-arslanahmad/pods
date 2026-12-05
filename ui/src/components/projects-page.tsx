@@ -1,6 +1,7 @@
 import { Folder, Search, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Pager } from "@/components/pager"
@@ -10,24 +11,28 @@ interface ProjectsPageProps {
   pods: Pod[]
   projects: string[]
   totalProjects: number
+  loading: boolean
   searchQuery: string
   onSearchChange: (value: string) => void
   page: number
   totalPages: number
   onPageChange: (page: number) => void
   onDrillProject: (project: string) => void
+  onCreatePod: () => void
 }
 
 export function ProjectsPage({
   pods,
   projects,
   totalProjects,
+  loading,
   searchQuery,
   onSearchChange,
   page,
   totalPages,
   onPageChange,
   onDrillProject,
+  onCreatePod,
 }: ProjectsPageProps) {
   return (
     <section className="flex flex-col gap-4">
@@ -75,10 +80,29 @@ export function ProjectsPage({
       </Card>
 
       {projects.length === 0 ? (
-        <Card className="space-y-3 p-8 text-center">
-          <p className="text-xs font-medium text-text-muted">
-            No projects match your search.
+        <Card className="flex flex-col items-center gap-2 p-8 text-center">
+          <Folder className="size-5 text-text-muted" />
+          <p className="text-sm font-medium text-text-default">
+            {loading
+              ? "Loading projects…"
+              : searchQuery
+                ? "No projects match your search"
+                : "No projects yet"}
           </p>
+          {!loading && (searchQuery ? (
+            <Button variant="secondary" size="sm" onClick={() => onSearchChange("")}>
+              Clear search
+            </Button>
+          ) : (
+            <>
+              <p className="max-w-sm text-xs text-text-muted">
+                Projects appear here when you assign them to a pod.
+              </p>
+              <Button variant="primary" size="sm" onClick={onCreatePod}>
+                Create a pod
+              </Button>
+            </>
+          ))}
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
