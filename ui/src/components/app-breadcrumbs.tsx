@@ -13,8 +13,8 @@ import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
 
 const STATIC_PAGES: Record<string, string> = {
   "/projects": "Projects",
-  "/connections": "Connections",
-  "/tunnel": "Tunnel",
+  "/connections": "Integrations",
+  "/tunnel": "Integrations",
   "/showcase": "Showcase",
 }
 

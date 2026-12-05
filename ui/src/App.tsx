@@ -11,7 +11,6 @@ import { PodEditorPage } from "@/components/pod-editor-page"
 import { ProjectsPage } from "@/components/projects-page"
 import { ShowcasePage } from "@/components/showcase-page"
 import { ToastBanner } from "@/components/toast-banner"
-import { TunnelPage } from "@/components/tunnel-page"
 import { Card } from "@/components/ui/card"
 import { usePodsWorkspace } from "@/hooks/usePodsWorkspace"
 
@@ -84,7 +83,10 @@ export default function App() {
             path="/connections"
             element={<ConnectionsPage workspace={workspace} />}
           />
-          <Route path="/tunnel" element={<TunnelPage workspace={workspace} />} />
+          <Route
+            path="/tunnel"
+            element={<Navigate to="/connections" replace />}
+          />
           <Route path="/showcase" element={<ShowcasePage />} />
           <Route path="*" element={<Navigate to="/pods" replace />} />
         </Routes>

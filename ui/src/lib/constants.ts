@@ -36,8 +36,7 @@ export const NAV_ITEMS: { id: NavTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "all-pods", label: "Pods" },
   { id: "projects", label: "Projects" },
-  { id: "connections", label: "Connections" },
-  { id: "tunnel", label: "Tunnel" },
+  { id: "connections", label: "Integrations" },
 ]
 
 export function getCategoryBadgeStyle(category: Category): CSSProperties {
