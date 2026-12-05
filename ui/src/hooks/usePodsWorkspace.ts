@@ -35,8 +35,7 @@ const SORT_PARAMS: Record<SortBy, { sort_by: string; sort_order: string }> = {
 function tabForPath(pathname: string, inPod: boolean): NavTab {
   if (inPod || pathname.startsWith("/pods")) return "all-pods"
   if (pathname.startsWith("/projects")) return "projects"
-  if (pathname.startsWith("/connections")) return "connections"
-  if (pathname.startsWith("/tunnel")) return "tunnel"
+  if (pathname.startsWith("/connections") || pathname.startsWith("/tunnel")) return "connections"
   return "overview"
 }
 
@@ -602,7 +601,6 @@ export function usePodsWorkspace() {
       "all-pods": "/pods",
       projects: "/projects",
       connections: "/connections",
-      tunnel: "/tunnel",
     }
     routerNavigate(paths[tab])
   }

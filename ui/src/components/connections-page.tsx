@@ -1,71 +1,108 @@
-import { Unplug } from "lucide-react"
+import { useState } from "react"
+import {
+  ExternalLink,
+  Play,
+  RotateCcw,
+  Square,
+  Unplug,
+} from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
 import { formatTimestamp } from "@/lib/pods"
 
 export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
-  const { connections } = workspace
+  const { connections, tunnel, runTunnelAction } = workspace
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const act = async (
+    provider: string,
+    action: "start" | "stop" | "restart"
+  ) => {
+    setBusy(`${provider}:${action}`)
+    try {
+      await runTunnelAction(action, provider)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const connectedCount = connections.filter((item) => item.connected).length
+  const runningCount = tunnel.providers.filter((item) => item.running).length
+  const installedCount = tunnel.providers.filter((item) => item.installed).length
 
   return (
-    <section className="flex flex-col gap-4">
-      <div>
-        <h1 className="ds-title text-2xl text-text-default sm:text-3xl">
-          Connections
-        </h1>
-        <p className="mt-1 text-xs text-text-muted sm:text-sm">
-          Read-only connector status. Tokens and secrets are never shown here.
-        </p>
-      </div>
+    <section className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="eyebrow mb-2">External access</p>
+          <h1 className="ds-title text-3xl text-text-default sm:text-[38px]">
+            Integrations
+          </h1>
+          <p className="mt-1 max-w-xl text-sm text-text-muted">
+            Credentials, authorized platforms, and remote MCP access.
+          </p>
+        </div>
 
-      <Card className="overflow-hidden">
-        {connections.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
-            <Unplug className="size-5 text-text-muted" />
-            <p className="text-sm font-medium text-text-default">
-              No connectors registered
-            </p>
-            <p className="text-xs text-text-muted">
-              Run <code className="ds-mono">pod status</code> to inspect the
-              server configuration.
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle shadow-elevation-1">
+          <div className="min-w-[122px] bg-surface-card px-3 py-2.5">
+            <p className="text-[10px] uppercase tracking-[0.12em] text-text-muted">OAuth</p>
+            <p className="ds-title mt-1 text-lg text-text-default">
+              {connectedCount}<span className="ml-1 text-xs font-normal text-text-muted">/ {connections.length}</span>
             </p>
           </div>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Platform</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Connected</TableHead>
-                <TableHead>Last used</TableHead>
-                <TableHead>Expires</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {connections.map((connection) => (
-                <TableRow key={connection.client_id}>
-                  <TableCell className="font-medium">
-                    {connection.client_name}
-                  </TableCell>
-                  <TableCell>
+          <div className="min-w-[122px] bg-surface-card px-3 py-2.5">
+            <p className="text-[10px] uppercase tracking-[0.12em] text-text-muted">Tunnels</p>
+            <p className="ds-title mt-1 text-lg text-text-default">
+              {runningCount}<span className="ml-1 text-xs font-normal text-text-muted">/ {installedCount}</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,.55fr)]">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="ds-title text-base text-text-default">OAuth connections</h2>
+              <p className="mt-0.5 text-xs text-text-muted">Platforms authorized to use Pods</p>
+            </div>
+          </div>
+
+          <Card className="overflow-hidden">
+            {connections.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                <Unplug className="size-5 text-text-muted" />
+                <p className="text-sm font-medium text-text-default">No connectors registered</p>
+                <p className="text-xs text-text-muted">
+                  Run <code className="ds-mono">pod status</code>
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-border-subtle">
+                {connections.map((connection) => (
+                  <div
+                    key={connection.client_id}
+                    className="grid grid-cols-[minmax(140px,1fr)_auto] items-center gap-4 px-4 py-3 sm:grid-cols-[minmax(140px,1fr)_120px_160px]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-text-default">
+                        {connection.client_name}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-text-muted">
+                        {connection.client_id}
+                      </p>
+                    </div>
+
                     <Badge
                       style={
                         connection.connected
                           ? {
-                              backgroundColor:
-                                "color-mix(in srgb, var(--action-primary) 15%, transparent)",
-                              color: "var(--action-primary)",
-                              borderColor:
-                                "color-mix(in srgb, var(--action-primary) 35%, transparent)",
+                              backgroundColor: "color-mix(in srgb, var(--state-success) 12%, transparent)",
+                              color: "var(--state-success)",
+                              borderColor: "color-mix(in srgb, var(--state-success) 30%, transparent)",
                             }
                           : {
                               backgroundColor: "var(--surface-raised)",
@@ -74,46 +111,128 @@ export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
                             }
                       }
                     >
-                      {connection.connected ? "Connected" : "Not connected"}
+                      {connection.connected ? "Connected" : "Inactive"}
                     </Badge>
-                  </TableCell>
-                  <TableCell className="text-text-muted">
-                    {formatTimestamp(connection.connected_at)}
-                  </TableCell>
-                  <TableCell className="text-text-muted">
-                    {formatTimestamp(connection.last_used_at)}
-                  </TableCell>
-                  <TableCell className="text-text-muted">
-                    {formatTimestamp(connection.expires_at)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
 
-      <Card className="p-4">
-        <h2 className="ds-title text-sm text-text-default">CLI actions</h2>
-        <p className="mt-1 text-xs text-text-muted">
-          OAuth status and per-platform revocation/rotation are CLI-only in this
-          release. Rotation prints a new secret once; reconnect after rotating.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {[
-            "pod oauth status",
-            "pod revoke <platform>",
-            "pod oauth rotate <platform>",
-          ].map((command) => (
-            <code
-              key={command}
-              className="ds-mono rounded-[7px] border border-border-subtle bg-surface-sunken px-2.5 py-1.5 text-xs text-text-default"
-            >
-              {command}
-            </code>
-          ))}
+                    <div className="hidden text-right sm:block">
+                      <p className="text-[10px] uppercase tracking-wide text-text-muted">Last used</p>
+                      <p className="mt-0.5 text-xs text-text-default">
+                        {formatTimestamp(connection.last_used_at)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-xs font-medium text-text-default">OAuth CLI</h3>
+              <p className="mt-0.5 text-[11px] text-text-muted">
+                Status, revoke, and rotate credentials
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                "pod oauth status",
+                "pod revoke <platform>",
+                "pod oauth rotate <platform>",
+              ].map((command) => (
+                <code
+                  key={command}
+                  className="ds-mono rounded-[7px] border border-border-subtle bg-surface-sunken px-2 py-1 text-[10px] text-text-default"
+                >
+                  {command}
+                </code>
+              ))}
+            </div>
+          </Card>
         </div>
-      </Card>
+
+        <aside className="flex flex-col gap-3">
+          <div>
+            <h2 className="ds-title text-base text-text-default">Remote access</h2>
+            <p className="mt-0.5 text-xs text-text-muted">Public tunnels for MCP</p>
+          </div>
+
+          {tunnel.providers.length === 0 ? (
+            <Card className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+              <Unplug className="size-5 text-text-muted" />
+              <p className="text-xs font-medium text-text-default">No tunnel providers detected</p>
+            </Card>
+          ) : tunnel.providers.map((provider) => (
+            <Card key={provider.provider} className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="ds-title text-sm text-text-default capitalize">
+                      {provider.provider}
+                    </span>
+                    <span
+                      className="size-1.5 rounded-full"
+                      style={{
+                        backgroundColor: provider.running
+                          ? "var(--state-success)"
+                          : "var(--text-disabled)",
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1 truncate text-[11px] text-text-muted">
+                    {provider.url ?? (provider.installed ? "No active URL" : "Not installed")}
+                  </p>
+                </div>
+
+                {provider.url && (
+                  <a
+                    href={provider.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open ${provider.provider} URL`}
+                    className="shrink-0 text-text-muted transition-colors hover:text-action-primary"
+                  >
+                    <ExternalLink className="size-3.5" />
+                  </a>
+                )}
+              </div>
+
+              <div className="mt-3 flex gap-2">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="flex-1"
+                  disabled={busy !== null || !provider.installed || provider.running}
+                  onClick={() => void act(provider.provider, "start")}
+                >
+                  <Play className="size-3.5" />
+                  {provider.running ? "Running" : "Start"}
+                </Button>
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  disabled={busy !== null || !provider.installed}
+                  onClick={() => void act(provider.provider, "restart")}
+                  aria-label={`Restart ${provider.provider}`}
+                  title="Restart"
+                >
+                  <RotateCcw className="size-3.5" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  disabled={busy !== null || !provider.running}
+                  onClick={() => void act(provider.provider, "stop")}
+                  aria-label={`Stop ${provider.provider}`}
+                  title="Stop"
+                >
+                  <Square className="size-3.5" />
+                </Button>
+              </div>
+            </Card>
+          ))}
+
+        </aside>
+      </div>
     </section>
   )
 }

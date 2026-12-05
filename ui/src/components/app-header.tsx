@@ -97,7 +97,7 @@ export function AppHeader({
           <div className="mr-1 hidden items-center gap-2 text-[11px] text-text-muted xl:flex">
             <span>{counts.pods} pods</span>
             <span>{counts.categories} categories</span>
-            <span>{counts.connections} connected</span>
+            <span>{counts.connections} OAuth active</span>
           </div>
 
           <div
@@ -120,7 +120,7 @@ export function AppHeader({
             nativeButton={false}
             render={
               <a
-                href="https://github.com"
+                href="https://github.com/ch-arslanahmad/pods"
                 target="_blank"
                 rel="noreferrer"
                 aria-label="GitHub"
