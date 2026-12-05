@@ -1,0 +1,2986 @@
+/* ==========================================================================
+   Showcase-only design system. Generated from the copied ds sheets and
+   scoped under .ds-scope so the rest of the app keeps its own styling.
+   ========================================================================== */
+.ds-scope {
+/* --- tokens.css --- */
+/* ==========================================================================
+   1. TOKENS — values only. No selectors except :root.
+   Palette colours and font roles are overwritten at runtime by src/js/*.js.
+   A consuming project can instead set --ds-theme-* on :root; each raw role
+   below falls back to one of those before its own default. That keeps a
+   component installable without the palette engine.
+   ========================================================================== */
+
+& {
+  /* type roles (JS overwrites) ------------------------------------------- */
+  --font-body: 'DM Sans', system-ui, sans-serif;
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans-title: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --font-title: var(--font-serif);
+  /* Structure is roman and confident. Italic is an accent, not a default. */
+  --title-style: normal;
+  --title-weight: 600;
+
+  /* colour roles, fallback only (JS overwrites) -------------------------- */
+  --bg: var(--ds-theme-bg, #FAF4E6);
+  --sf: var(--ds-theme-surface, #F0E5CE);
+  --tx: var(--ds-theme-text, #1A0C06);
+  --tm: var(--ds-theme-muted, #7A4E28);
+  --pr: var(--ds-theme-primary, #E8900A);
+  --sc: var(--ds-theme-secondary, #2A5C3E);
+  --pop: var(--ds-theme-pop, #F03020);
+  --o1: var(--ds-theme-opt1, #F5C842);
+  --o2: var(--ds-theme-opt2, #7A2040);
+
+  /* readable variants of the accents, computed in palette.js -------------- */
+  --pr-ink: #975E07;
+  --pr-display: #C57A09;
+  --sc-ink: #2A5C3E;
+  --pop-ink: #CC291B;
+  --o1-ink: #7B6421;
+  --o2-ink: #7A2040;
+
+  /* Same guarantees against --sf, plus a 3:1 accent for UI marks.
+     Text on cards must use the -sf variants: the plain inks are tuned
+     against --bg and can dip below 4.5:1 on surface. */
+  --pr-ink-sf: #8B5606;
+  --sc-ink-sf: #2A5C3E;
+  --pop-ink-sf: #C0261A;
+  --o1-ink-sf: #7B6421;
+  --o2-ink-sf: #7A2040;
+  --pr-ui: #BA7308;
+
+  --bd: var(--ds-theme-border, rgb(26 12 6 / 0.12));
+  --on-accent: var(--ds-theme-on-accent, #1A0C06);
+  /* Flat primary is a solid fill. This preset deliberately keeps the label
+     white on the palette colour, even where a computed ink would go dark. */
+  --on-primary-fill: #fff;
+  /* A completed destructive hold fills with the same semantic red as every
+     other destructive key. Its ink is the contrast-picked destructive ink, so
+     deep light reds carry white and bright dark reds carry dark ink. */
+  --on-hold-fill: var(--action-destructive-ink, #fff);
+  --on-sc: var(--ds-theme-on-secondary, #fff);
+  --on-pop: var(--ds-theme-on-destructive, #111111);
+  --on-o1: var(--ds-theme-on-opt1, #1A0C06);
+  --on-o2: var(--ds-theme-on-opt2, #fff);
+
+  /* Material tones, written per palette by palette.js. These fallback values
+     are the paper recipe; dark palettes lift toward text and shade toward bg. */
+  --tone-hi: #ffffff;
+  --tone-lo: var(--tx);
+  --key-lift: #ffffff;
+  --key-lift-hover: #ffffff;
+  --key-inset: rgb(255 255 255 / 58%);
+  --key-inset-soft: #ffffff;
+
+  /* Ink used only for cast shadows and shadow-coloured edges. Light palettes
+     cast from their text colour; dark palettes override it to true black so
+     an offset never picks up the cream paper tone. */
+  --shadow-ink: var(--tx);
+
+  /* semantic layer — intent names, no colour values ----------------------- */
+  /* Components read these. Palette roles stay the source underneath, so a
+     palette switch repaints every intent without touching a component. */
+  --surface-page: var(--bg);
+  --surface-raised: var(--sf);
+  --surface-sunken: color-mix(in srgb, var(--sf) 70%, var(--bg));
+  --surface-inverse: var(--tx);
+
+  --text-default: var(--tx);
+  --text-muted: var(--tm);
+  --text-on-accent: var(--on-accent);
+  --text-disabled: color-mix(in srgb, var(--tm) 55%, var(--bg));
+
+  --border-subtle: var(--bd);
+  --border-strong: color-mix(in srgb, var(--tx) 35%, var(--sf));
+  --border-focus: var(--pr-ui);
+
+  --action-primary: var(--pr);
+  --action-primary-ink: var(--on-accent);
+  --action-secondary: var(--sc);
+  --action-secondary-ink: var(--on-sc);
+  --action-destructive: var(--pop);
+  --action-destructive-ink: var(--on-pop);
+
+  /* Amber Light and Amber Dark define real state hues in tokens.js; palette.js
+     writes them here at runtime. Other palettes keep this accent-derived
+     mapping until their own rebalance pass. Components only ever read the
+     intent names. */
+  --state-hover: color-mix(in srgb, var(--tx) 6%, var(--sf));
+  --state-active: color-mix(in srgb, var(--tx) 12%, var(--sf));
+  --state-selected: color-mix(in srgb, var(--pr) 14%, var(--sf));
+  --state-focus: var(--border-focus);
+  --state-disabled: var(--opacity-disabled);
+  --state-error: var(--pop-ink);
+  --state-success: #2A5C3E;
+  --state-warning: var(--sc-ink);
+  --state-info: var(--pr-ink);
+  --state-error-soft: var(--pop-ink-sf);
+  --state-success-soft: #2A5C3E;
+  --state-warning-soft: var(--sc-ink-sf);
+  --state-info-soft: var(--pr-ink-sf);
+
+  /* Ink used on a filled state badge. The verified Amber palettes write white
+     here; the fallback keeps other palettes on their existing accent inks. */
+  --state-error-ink: var(--action-destructive-ink);
+  --state-success-ink: var(--action-secondary-ink);
+  --state-warning-ink: var(--text-on-opt1);
+  --state-info-ink: var(--text-on-accent);
+
+  /* Button hover ramps. palette.js overwrites these with the exact same
+     ratios, which lets the contrast audit check the painted endpoints. */
+  --btn-pr-hi: color-mix(in srgb, var(--action-primary) 74%, var(--tone-hi));
+  --btn-pr-lo: color-mix(in srgb, var(--action-primary) 88%, var(--tone-lo));
+  --btn-pr-hi-hover: color-mix(in srgb, var(--btn-pr-hi) 88%, var(--tone-hi));
+  --btn-pr-edge: color-mix(in srgb, var(--action-primary) 70%, var(--tone-lo));
+  --btn-danger-hi: color-mix(in srgb, var(--action-destructive) 74%, var(--tone-hi));
+  --btn-danger-lo: color-mix(in srgb, var(--action-destructive) 84%, var(--tone-lo));
+  --btn-danger-hi-hover: color-mix(in srgb, var(--btn-danger-hi) 88%, var(--tone-hi));
+  --btn-danger-edge: color-mix(in srgb, var(--action-destructive) 68%, var(--tone-lo));
+
+  /* Focus rings are computed to clear 3:1 on both page and surface. */
+  --btn-focus-primary: var(--pr-ui);
+  --btn-focus-secondary: var(--sc-ink-sf);
+  --btn-focus-danger: var(--pop-ink-sf);
+
+  /* Decorative accents. Soft mixes read as surfaces, ink variants read as
+     text and borders. Components pick these, never the raw palette roles. */
+  --accent-primary: var(--pr);
+  --accent-primary-display: var(--pr-display);
+  --accent-primary-ink: var(--pr-ink);
+  --accent-primary-ink-soft: var(--pr-ink-sf);
+  --accent-primary-ui: var(--pr-ui);
+  --accent-secondary: var(--sc);
+  --accent-secondary-ink: var(--sc-ink);
+  --accent-secondary-ink-soft: var(--sc-ink-sf);
+  --accent-secondary-soft: color-mix(in srgb, var(--sc) 14%, var(--sf));
+  --accent-pop: var(--pop);
+  --accent-pop-ink: var(--pop-ink);
+  --accent-pop-ink-soft: var(--pop-ink-sf);
+  --accent-pop-soft: color-mix(in srgb, var(--pop) 12%, var(--sf));
+  --accent-opt1: var(--o1);
+  --accent-opt1-ink: var(--o1-ink);
+  --accent-opt1-ink-soft: var(--o1-ink-sf);
+  --accent-opt1-soft: color-mix(in srgb, var(--o1) 20%, var(--sf));
+  --accent-opt2: var(--o2);
+  --accent-opt2-ink: var(--o2-ink);
+  --accent-opt2-ink-soft: var(--o2-ink-sf);
+  --accent-opt2-soft: color-mix(in srgb, var(--o2) 14%, var(--sf));
+
+  --text-on-opt1: var(--on-o1);
+  --text-on-opt2: var(--on-o2);
+  --action-destructive-ink-soft: var(--pop-ink-sf);
+
+  --space-page-gutter: var(--gutter);
+  --space-section-gap: var(--section-y);
+  --space-component-gap: var(--s-5);
+  --space-inline-gap: var(--s-2);
+
+  /* layout ---------------------------------------------------------------- */
+  --container: 1400px;
+  --gutter: clamp(20px, 4vw, 40px);
+  --section-y: clamp(56px, 7vw, 104px);
+  --measure: 64ch;
+
+  /* space ----------------------------------------------------------------- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* radius ---------------------------------------------------------------- */
+  --r-1: 7px;
+  --r-2: 12px;
+  --r-3: 18px;
+  --r-pill: 999px;
+
+  /* tactile detail -------------------------------------------------------- */
+  --header-h: 64px;
+
+  /* elevation ------------------------------------------------------------- */
+  /* Hard, shallow offsets instead of soft blurred washes. Three levels. */
+  --elevation-1: 0 2px 0 rgb(0 0 0 / 14%);
+  --elevation-2: 0 3px 0 rgb(0 0 0 / 16%), 0 12px 20px -14px rgb(0 0 0 / 45%);
+  --elevation-3: 0 8px 24px rgb(0 0 0 / 8%);
+
+  /* opacity --------------------------------------------------------------- */
+  --opacity-overlay: 0.5;
+  --opacity-disabled: 0.55;
+  --opacity-muted: 0.65;
+  --opacity-soft: 0.72;
+  --opacity-dim: 0.75;
+  --opacity-subdued: 0.8;
+  --opacity-subtle: 0.86;
+  --opacity-strong: 0.9;
+
+  /* type sizes ------------------------------------------------------------ */
+  --fs-micro: 10px;
+  --fs-mono: 11px;
+  --fs-small: 12.5px;
+  --fs-body: 15px;
+  --fs-lead: clamp(15px, 0.55vw + 13px, 17px);
+  --fs-h3: clamp(18px, 0.45vw + 16px, 21px);
+  --fs-h2: clamp(25px, 1.7vw + 17px, 38px);
+  --fs-h1: clamp(36px, 4.8vw + 12px, 68px);
+
+  /* motion ---------------------------------------------------------------- */
+  --ease: cubic-bezier(0.22, 0.68, 0.28, 1);
+  --dur-1: 140ms;
+  --dur-2: 240ms;
+  --dur-3: 650ms;
+
+  /* layers ---------------------------------------------------------------- */
+  --z-base: 0;
+  --z-raised: 1;
+  --z-header: 10;
+  --z-overlay: 100;
+  --z-modal: 200;
+  --z-toast: 300;
+  --z-skip: 1000;
+}
+
+/* The palette engine writes this attribute with the same luminance test it
+   uses for material tones. Keeping color-scheme in CSS as well means native
+   controls follow the palette even before the inline style is applied. */
+&[data-ds-mode='dark'] {
+  color-scheme: dark;
+}
+
+/* --- base.css --- */
+/* ==========================================================================
+   2. BASE — reset, document defaults, accessibility, the container.
+   No components, no page sections.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+& {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  /* No overflow rule here: an overflow value on the root can become a
+     clipping/scroll context and stop position:sticky from working. */
+}
+
+& {
+  min-height: 100vh;
+  background: var(--surface-page);
+  color: var(--text-default);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color var(--dur-3), color var(--dur-2);
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: inherit;
+  line-height: 1.1;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: var(--action-primary);
+  color: var(--text-on-accent);
+}
+
+/* Only show focus rings on keyboard nav — never on mouse click.
+   The same thin offset ring as the buttons, in the active palette. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--action-primary) 70%, var(--text-default));
+  outline-offset: 3px;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Scrollbars take their colour from the active palette, not the browser UI. */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+
+.scrollbar-thumb-transparent,
+.scrollbar-track-transparent {
+  scrollbar-color: transparent transparent;
+}
+
+.scrollbar-thumb-transparent::-webkit-scrollbar-thumb,
+.scrollbar-track-transparent::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+/* Accordion and hover-card triggers keep the shared keyboard ring; only
+   the mouse-click focus is suppressed. */
+[data-slot="accordion-trigger"]:focus:not(:focus-visible),
+[data-slot="hover-card-trigger"]:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Sticky header never covers a section heading when jumping by anchor. */
+:where(section[id], main[id]) {
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+
+/* ---------- container ---------------------------------------------------- */
+/* Padding, not width. Anchored to the left, not centred. */
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: 0;
+  padding-inline: var(--gutter);
+}
+
+/* ---------- small shared type -------------------------------------------- */
+.eyebrow {
+  font-family: var(--font-mono), monospace;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- skip link ---------------------------------------------------- */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: var(--z-skip);
+  padding: 10px 16px;
+  border-radius: var(--r-1);
+  background: var(--action-primary);
+  color: var(--text-on-accent);
+  font-size: 13px;
+  font-weight: 600;
+  transition: top var(--dur-1) var(--ease);
+}
+
+.skip-link:focus-visible {
+  top: 12px;
+}
+
+/* ---------- motion preference -------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  & {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* --- components.css --- */
+/* ==========================================================================
+   3. COMPONENTS — reusable UI. No knowledge of any page section.
+   Every value comes from tokens.css.
+   ========================================================================== */
+
+/* ---------- icons -------------------------------------------------------- */
+/* The sprite is inline in index.html. Icons inherit colour from their
+   surrounding text, so one drawing works on every palette. */
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon {
+  display: inline-block;
+  vertical-align: -0.125em;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+/* ---------- site header -------------------------------------------------- */
+/* Reusable UI, so it lives here with the other components. Sticky, but still
+   in flow: it never covers a control or eats wheel input. */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  background: var(--surface-page);
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color var(--dur-3), border-color var(--dur-2);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: var(--header-h);
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  flex-shrink: 0;
+  font-family: var(--font-title), serif;
+  font-style: var(--title-style);
+  font-weight: var(--title-weight);
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.brand-dot {
+  width: var(--s-2);
+  height: var(--s-2);
+  margin-right: var(--s-2);
+  border-radius: 50%;
+  background: var(--action-secondary);
+}
+
+.logo b {
+  color: var(--accent-primary-ink-soft);
+  font-weight: 700;
+  font-style: normal;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  margin-inline-start: auto;
+}
+
+.nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: color var(--dur-1) var(--ease);
+}
+
+.nav-link::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 8px;
+  height: 2px;
+  background: var(--action-primary);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur-2) var(--ease);
+}
+
+.nav-link:hover,
+.nav-link.is-active {
+  color: var(--text-default);
+}
+
+.nav-link.is-active::after {
+  transform: scaleX(1);
+}
+
+/* ---------- buttons ------------------------------------------------------
+   One set of variables drives every variant: fill / fill-h / edge / edge-c /
+   glow / inset / stroke / extra shadow. Materials and motion are separate
+   axes, set by data attributes on any ancestor. Every hue comes from the
+   active palette, so the same sheet works on all eight palettes.
+   ------------------------------------------------------------------------ */
+.btn {
+  --btn-fill: transparent;
+  --btn-fill-h: transparent;
+  --btn-edge: 0px;
+  --btn-edge-c: transparent;
+  --btn-edge-c-h: transparent;
+  --btn-glow: transparent;
+  --btn-inset: transparent;
+  --btn-fg: var(--text-default);
+  --btn-fg-h: var(--btn-fg);
+  --btn-stroke: transparent;
+  --btn-stroke-h: var(--btn-stroke);
+  --btn-lift: 0px;
+  --btn-lift-x: 0px;
+  --btn-extra: 0 0 #0000;
+  --btn-extra-h: 0 0 #0000;
+  --btn-extra-a: 0 0 #0000;
+  --btn-catch: 0 0 #0000;
+  --btn-radius: var(--r-1);
+
+  /* Derived hues are written on :root by the palette engine; tokens.css holds
+     the no-JS fallbacks. The sheet only consumes them here. */
+  --btn-danger: var(--action-destructive);
+  --btn-sec: var(--btn-accent, var(--accent-secondary));
+  /* The fill stays parchment, so the accent itself is the readable ink. */
+  --btn-sec-ink: var(--btn-accent, var(--accent-secondary));
+  --btn-hairline: color-mix(in srgb, var(--shadow-ink) 16%, transparent);
+  --btn-light: var(--key-inset);
+
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--btn-stroke);
+  border-radius: var(--btn-radius);
+  background: var(--btn-fill);
+  color: var(--btn-fg);
+  font-family: var(--font-body), sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate(var(--btn-lift-x), var(--btn-lift));
+  box-shadow:
+    inset 0 1px 0 var(--btn-inset),
+    0 var(--btn-edge) 0 var(--btn-edge-c),
+    0 calc(var(--btn-edge) + 7px) 16px -10px var(--btn-glow),
+    var(--btn-extra),
+    var(--btn-catch);
+  transition:
+    transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease), filter var(--dur-1) var(--ease);
+}
+
+.btn svg,
+.btn .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.btn:hover {
+  background: var(--btn-fill-h);
+  color: var(--btn-fg-h);
+  border-color: var(--btn-stroke-h);
+  box-shadow:
+    inset 0 1px 0 var(--btn-inset),
+    0 var(--btn-edge) 0 var(--btn-edge-c-h, var(--btn-edge-c)),
+    0 calc(var(--btn-edge) + 7px) 16px -10px var(--btn-glow),
+    var(--btn-extra-h),
+    var(--btn-catch);
+  --btn-lift: -1px;
+}
+
+.btn:active {
+  --btn-lift: 2px;
+  --btn-edge: 1px;
+  box-shadow: inset 0 1px 0 var(--btn-inset), 0 1px 0 var(--btn-edge-c), var(--btn-extra-a), var(--btn-catch);
+  transition-duration: 60ms;
+}
+
+/* Every enabled key changes on click, even in a no-motion mode. */
+.btn:not(:disabled):active {
+  filter: brightness(0.94);
+}
+
+/* V1 · raised: a hammered fill with a hard bottom lip. Fill tokens are shared
+   with .btn-icon-primary below; this class only sets label geometry. */
+.btn-primary {
+  min-height: 46px;
+  padding: 0 21px;
+  font-weight: 700;
+}
+
+/* Supporting accent: a parchment key with a coloured rim, never a second fill.
+   Geometry only; fill tokens are shared with .btn-icon-secondary below. */
+.btn-secondary {
+  min-height: 44px;
+  padding: 0 17px;
+  border-width: 1.5px;
+  font-weight: 700;
+}
+
+.btn-quiet {
+  --btn-fill: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 55%, var(--key-lift)) 0%, var(--surface-raised) 100%);
+  --btn-fill-h: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 25%, var(--key-lift-hover)) 0%, color-mix(in srgb, var(--surface-raised) 78%, var(--key-lift)) 100%);
+  --btn-edge: 1px;
+  --btn-edge-c: color-mix(in srgb, var(--shadow-ink) 16%, transparent);
+  --btn-glow: color-mix(in srgb, var(--shadow-ink) 16%, transparent);
+  --btn-inset: var(--key-inset-soft);
+  --btn-fg: var(--text-default);
+  --btn-fg-h: var(--accent-primary-ink-soft);
+  --btn-stroke: var(--btn-hairline);
+  --btn-stroke-h: color-mix(in srgb, var(--action-primary) 55%, transparent);
+  min-height: 39px;
+  padding: 0 15px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+}
+
+/* Ghosts take no hover colour at all. Only the click changes ink. */
+.btn-ghost {
+  --btn-fg: var(--text-muted);
+  --btn-fg-h: var(--text-muted);
+  padding-inline: 18px;
+  gap: 6px;
+}
+.btn-ghost:hover {
+  background: transparent;
+  box-shadow: none;
+}
+.btn-ghost:active {
+  --btn-lift: 0px;
+}
+
+/* Disabled pagination keys stay visible in place but read as unavailable:
+   dashed edge, muted ink, no hover fill and no press. */
+.btn-disabled,
+.btn-disabled:hover,
+.btn-disabled:active,
+.btn.btn-disabled:not(:disabled):active {
+  --btn-fill: color-mix(in srgb, var(--surface-raised) 40%, var(--surface-page));
+  --btn-fill-h: var(--btn-fill);
+  --btn-fg: var(--text-disabled);
+  --btn-fg-h: var(--text-disabled);
+  --btn-stroke: color-mix(in srgb, var(--text-muted) 48%, transparent);
+  --btn-stroke-h: var(--btn-stroke);
+  --btn-edge: 0px;
+  --btn-edge-c: transparent;
+  --btn-glow: transparent;
+  --btn-inset: transparent;
+  --btn-extra: 0 0 #0000;
+  --btn-extra-h: 0 0 #0000;
+  --btn-lift: 0px;
+  border-style: dashed;
+  cursor: not-allowed;
+  opacity: 0.72;
+  filter: none;
+}
+
+/* Destructive keeps the same physics with a different hue. */
+.btn-destructive {
+  --btn-fill: linear-gradient(180deg, var(--btn-danger-hi) 0%, var(--btn-danger) 52%, var(--btn-danger-lo) 100%);
+  --btn-fill-h: linear-gradient(180deg, var(--btn-danger-hi-hover, color-mix(in srgb, var(--btn-danger-hi) 88%, var(--tone-hi))) 0%, var(--btn-danger-hi) 52%, var(--btn-danger) 100%);
+  --btn-edge: 3px;
+  --btn-edge-c: var(--btn-danger-edge);
+  --btn-glow: color-mix(in srgb, var(--btn-danger) 55%, transparent);
+  --btn-inset: color-mix(in srgb, var(--key-inset-soft) 32%, transparent);
+  --btn-fg: var(--action-destructive-ink);
+  --btn-fg-h: var(--action-destructive-ink);
+  --btn-stroke: color-mix(in srgb, var(--btn-danger-edge) 60%, transparent);
+  min-height: 46px;
+  padding: 0 21px;
+  font-weight: 700;
+}
+
+.btn-destructive-outline {
+  --btn-fill: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 60%, var(--key-lift)) 0%, var(--surface-raised) 100%);
+  --btn-fill-h: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 28%, var(--key-lift-hover)) 0%, color-mix(in srgb, var(--surface-raised) 80%, var(--key-lift)) 100%);
+  --btn-edge: 2px;
+  --btn-edge-c: color-mix(in srgb, var(--btn-danger) 28%, transparent);
+  --btn-glow: color-mix(in srgb, var(--btn-danger) 20%, transparent);
+  --btn-inset: var(--key-inset-soft);
+  --btn-fg: var(--action-destructive-ink-soft);
+  --btn-fg-h: var(--action-destructive-ink-soft);
+  --btn-stroke: var(--btn-danger);
+  --btn-stroke-h: var(--btn-danger-edge);
+  padding: 0 17px;
+  border-width: 1.5px;
+  font-weight: 700;
+}
+
+.btn-destructive-ghost {
+  --btn-fg: var(--action-destructive-ink-soft);
+  --btn-fg-h: var(--action-destructive-ink-soft);
+  padding-inline: 18px;
+  gap: 6px;
+}
+.btn-destructive-ghost:hover {
+  background: transparent;
+  box-shadow: none;
+}
+.btn-destructive-ghost:active {
+  --btn-lift: 0px;
+}
+
+/* 44px target, 18px glyph, same treatment as the labelled keys. */
+.btn-icon {
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  --btn-fill: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 45%, var(--key-lift)) 0%, var(--surface-raised) 100%);
+  --btn-fill-h: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 18%, var(--key-lift-hover)) 0%, color-mix(in srgb, var(--surface-raised) 70%, var(--key-lift)) 100%);
+  --btn-edge: 2px;
+  --btn-edge-c: color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+  --btn-glow: color-mix(in srgb, var(--shadow-ink) 22%, transparent);
+  --btn-inset: var(--key-inset-soft);
+  --btn-fg: var(--text-muted);
+  --btn-fg-h: var(--accent-primary-ink-soft);
+  --btn-stroke: var(--border-subtle);
+  --btn-stroke-h: color-mix(in srgb, var(--action-primary) 55%, transparent);
+}
+.btn-icon svg,
+.btn-icon .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Shared fill physics for labelled and icon keys. This block must stay after
+   .btn-icon so the icon base cannot override the tokens. */
+.btn-primary,
+.btn-icon-primary {
+  --btn-fill: linear-gradient(180deg, var(--btn-pr-hi) 0%, var(--action-primary) 52%, var(--btn-pr-lo) 100%);
+  --btn-fill-h: linear-gradient(180deg, var(--btn-pr-hi-hover, color-mix(in srgb, var(--btn-pr-hi) 88%, var(--tone-hi))) 0%, var(--btn-pr-hi) 52%, var(--action-primary) 100%);
+  --btn-edge: 3px;
+  --btn-edge-c: var(--btn-pr-edge);
+  --btn-glow: color-mix(in srgb, var(--shadow-ink) 34%, transparent);
+  --btn-inset: var(--btn-light);
+  --btn-fg: var(--text-on-accent);
+  --btn-fg-h: var(--text-on-accent);
+  --btn-stroke: color-mix(in srgb, var(--btn-pr-edge) 55%, transparent);
+}
+
+.btn-icon-primary {
+  --btn-stroke-h: var(--btn-pr-edge);
+}
+
+.btn-secondary,
+.btn-icon-secondary {
+  --btn-fill: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 72%, var(--key-lift)) 0%, var(--surface-raised) 100%);
+  --btn-fill-h: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 40%, var(--key-lift-hover)) 0%, color-mix(in srgb, var(--surface-raised) 85%, var(--key-lift)) 100%);
+  --btn-edge: 2px;
+  --btn-edge-c: color-mix(in srgb, var(--btn-sec) 26%, transparent);
+  --btn-glow: color-mix(in srgb, var(--btn-sec) 20%, transparent);
+  --btn-inset: var(--key-inset-soft);
+  --btn-fg: var(--btn-sec-ink);
+  --btn-fg-h: var(--btn-sec-ink);
+  --btn-stroke: var(--btn-sec);
+  border-width: 1.5px;
+}
+
+.btn-icon-secondary {
+  --btn-stroke-h: var(--btn-sec);
+}
+
+.btn-icon-ghost {
+  --btn-fill: transparent;
+  --btn-fill-h: color-mix(in srgb, var(--btn-sec) 14%, transparent);
+  --btn-edge: 0px;
+  --btn-glow: transparent;
+  --btn-inset: transparent;
+  --btn-fg: var(--text-muted);
+  --btn-fg-h: var(--text-default);
+  --btn-stroke: transparent;
+  --btn-stroke-h: var(--btn-sec);
+}
+.btn-icon-ghost:active {
+  --btn-lift: 0px;
+}
+
+.btn-icon-destructive {
+  --btn-fill: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 70%, var(--key-lift)) 0%, var(--surface-raised) 100%);
+  --btn-fill-h: linear-gradient(180deg, var(--btn-danger-hi) 0%, var(--btn-danger) 52%, var(--btn-danger-lo) 100%);
+  --btn-edge: 2px;
+  --btn-edge-c: color-mix(in srgb, var(--btn-danger) 26%, transparent);
+  --btn-edge-c-h: var(--btn-danger-edge);
+  --btn-glow: color-mix(in srgb, var(--btn-danger) 18%, transparent);
+  --btn-inset: var(--key-inset-soft);
+  --btn-fg: var(--action-destructive-ink-soft);
+  --btn-fg-h: var(--action-destructive-ink);
+  --btn-stroke: color-mix(in srgb, var(--btn-danger) 40%, transparent);
+  --btn-stroke-h: var(--btn-danger-edge);
+}
+
+/* Sizes. The hard lip scales with the key: 2px small, 3px default, 4px large. */
+.btn-sm {
+  min-height: 33px;
+  padding: 0 12px;
+  font-size: 12px;
+  --btn-radius: 7px;
+  --btn-edge: 2px;
+}
+.btn-sm.btn-primary,
+.btn-sm.btn-destructive,
+.btn-sm.btn-icon-primary {
+  min-height: 34px;
+  padding: 0 14px;
+}
+.btn-sm.btn-quiet {
+  min-height: 31px;
+  --btn-edge: 1px;
+}
+.btn-sm svg,
+.btn-sm .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.btn-lg {
+  min-height: 54px;
+  padding: 0 27px;
+  font-size: 15px;
+  --btn-radius: 12px;
+  --btn-edge: 3px;
+}
+.btn-lg.btn-primary,
+.btn-lg.btn-destructive,
+.btn-lg.btn-icon-primary {
+  min-height: 56px;
+  padding: 0 29px;
+  --btn-edge: 4px;
+}
+.btn-lg svg,
+.btn-lg .icon {
+  width: 18px;
+  height: 18px;
+}
+.btn-icon.btn-sm {
+  width: 33px;
+  height: 33px;
+}
+.btn-icon.btn-lg {
+  width: 54px;
+  height: 54px;
+}
+
+/* Ghost padding is one rule for every ghost family so sizes cannot drift:
+   text ghosts scale 14 / 18 / 22, icon ghosts stay square at zero. */
+.btn-ghost,
+.btn-destructive-ghost {
+  padding-inline: 18px;
+}
+.btn-sm.btn-ghost,
+.btn-sm.btn-destructive-ghost {
+  padding-inline: 14px;
+}
+.btn-lg.btn-ghost,
+.btn-lg.btn-destructive-ghost {
+  padding-inline: 22px;
+}
+.btn-icon-ghost {
+  padding: 0;
+}
+
+/* Keyboard hint inside a key. */
+.btn-kbd {
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--key-inset-soft) 30%, transparent);
+  opacity: 0.85;
+}
+
+/* Composites. */
+.btn-split {
+  display: inline-flex;
+}
+.btn-split .btn:first-child {
+  border-radius: var(--btn-radius) 0 0 var(--btn-radius);
+  padding-right: 16px;
+}
+.btn-split .btn:last-child {
+  border-radius: 0 var(--btn-radius) var(--btn-radius) 0;
+  width: 40px;
+  padding: 0;
+  border-left: 1px solid color-mix(in srgb, var(--action-primary) 45%, transparent);
+}
+.btn-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* V2 · letterpress: printed flat, hard offset, diagonal collapse on press. */
+[data-btn-material='letterpress'] .btn {
+  --btn-radius: 5px;
+  --btn-edge: 0px;
+  --btn-glow: transparent;
+  --btn-inset: transparent;
+  --btn-extra: 2px 2px 0 var(--text-default);
+  --btn-extra-h: 3px 3px 0 var(--text-default);
+  --btn-extra-a: 0 0 #0000;
+  border-width: 1.5px;
+}
+[data-btn-material='letterpress'] .btn:hover {
+  --btn-lift: -1px;
+  --btn-lift-x: -1px;
+}
+[data-btn-material='letterpress'] .btn:active {
+  --btn-lift: 2px;
+  --btn-lift-x: 2px;
+  --btn-edge: 0px;
+}
+[data-btn-material='letterpress'] .btn-primary,
+[data-btn-material='letterpress'] .btn-icon-primary {
+  --btn-fill: var(--action-primary);
+  --btn-fill-h: color-mix(in srgb, var(--action-primary) 88%, var(--tone-hi));
+  --btn-stroke: var(--text-default);
+  --btn-stroke-h: var(--text-default);
+  --btn-fg: var(--text-on-accent);
+  --btn-fg-h: var(--text-on-accent);
+}
+[data-btn-material='letterpress'] .btn-secondary,
+[data-btn-material='letterpress'] .btn-icon-secondary {
+  --btn-fill: var(--surface-page);
+  --btn-fill-h: color-mix(in srgb, var(--surface-page) 80%, var(--key-lift));
+  --btn-stroke: var(--text-default);
+  --btn-stroke-h: var(--text-default);
+  --btn-extra: 2px 2px 0 var(--btn-sec);
+  --btn-extra-h: 3px 3px 0 var(--btn-sec);
+}
+[data-btn-material='letterpress'] .btn-destructive {
+  --btn-fill: var(--btn-danger);
+  --btn-fill-h: color-mix(in srgb, var(--btn-danger) 88%, var(--tone-hi));
+  --btn-stroke: var(--text-default);
+  --btn-stroke-h: var(--text-default);
+  --btn-extra: 2px 2px 0 var(--btn-danger-edge);
+  --btn-extra-h: 3px 3px 0 var(--btn-danger-edge);
+}
+[data-btn-material='letterpress'] .btn-destructive-outline {
+  --btn-fill: var(--surface-page);
+  --btn-fill-h: color-mix(in srgb, var(--surface-page) 82%, var(--key-lift));
+  --btn-stroke: var(--btn-danger-edge);
+  --btn-stroke-h: var(--btn-danger-edge);
+  --btn-extra: 2px 2px 0 color-mix(in srgb, var(--btn-danger) 40%, transparent);
+  --btn-extra-h: 3px 3px 0 color-mix(in srgb, var(--btn-danger) 55%, transparent);
+}
+[data-btn-material='letterpress'] .btn-quiet {
+  --btn-fill: var(--surface-page);
+  --btn-fill-h: color-mix(in srgb, var(--surface-page) 80%, var(--key-lift));
+  --btn-stroke: var(--text-default);
+  --btn-stroke-h: var(--text-default);
+  --btn-extra: 1px 1px 0 var(--text-default);
+  --btn-extra-h: 2px 2px 0 var(--text-default);
+}
+[data-btn-material='letterpress'] .btn-icon {
+  --btn-fill: var(--surface-page);
+  --btn-fill-h: color-mix(in srgb, var(--surface-page) 80%, var(--key-lift));
+  --btn-stroke: var(--text-default);
+  --btn-stroke-h: var(--text-default);
+  --btn-extra: 2px 2px 0 var(--text-default);
+  --btn-extra-h: 3px 3px 0 var(--text-default);
+  --btn-radius: 6px;
+}
+[data-btn-material='letterpress'] .btn-icon-destructive {
+  --btn-fill: var(--surface-page);
+  --btn-fill-h: var(--btn-danger);
+  --btn-stroke: var(--btn-danger-edge);
+  --btn-stroke-h: var(--btn-danger-edge);
+  --btn-extra: 2px 2px 0 color-mix(in srgb, var(--btn-danger) 40%, transparent);
+  --btn-extra-h: 2px 2px 0 var(--btn-danger-edge);
+}
+[data-btn-material='letterpress'] .btn-ghost,
+[data-btn-material='letterpress'] .btn-destructive-ghost,
+[data-btn-material='letterpress'] .btn-icon-ghost {
+  --btn-extra: 0 0 #0000;
+  --btn-extra-h: 0 0 #0000;
+  border-width: 0;
+}
+
+/* V3 · bloom: soft, no lip, one diffuse cast that widens on hover. */
+[data-btn-material='bloom'] .btn {
+  --btn-radius: 13px;
+  --btn-edge: 0px;
+  --btn-glow: transparent;
+  --btn-inset: color-mix(in srgb, var(--key-inset-soft) 42%, transparent);
+  --btn-extra: 0 6px 14px -6px color-mix(in srgb, var(--shadow-ink) 28%, transparent), 0 2px 4px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
+  --btn-extra-h: 0 13px 26px -9px color-mix(in srgb, var(--shadow-ink) 34%, transparent), 0 3px 6px color-mix(in srgb, var(--shadow-ink) 12%, transparent);
+  --btn-extra-a: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 26%, transparent);
+  border-width: 1px;
+}
+[data-btn-material='bloom'] .btn:hover {
+  --btn-lift: -2px;
+}
+[data-btn-material='bloom'] .btn:active {
+  --btn-lift: 0px;
+  --btn-edge: 0px;
+}
+[data-btn-material='bloom'] .btn-primary,
+[data-btn-material='bloom'] .btn-icon-primary {
+  --btn-fill: radial-gradient(130% 150% at 30% -10%, var(--btn-pr-hi) 0%, var(--action-primary) 58%, var(--btn-pr-lo) 100%);
+  --btn-fill-h: radial-gradient(130% 150% at 30% -10%, color-mix(in srgb, var(--btn-pr-hi) 85%, var(--tone-hi)) 0%, var(--btn-pr-hi) 58%, var(--action-primary) 100%);
+  --btn-stroke: color-mix(in srgb, var(--btn-pr-edge) 26%, transparent);
+  --btn-stroke-h: color-mix(in srgb, var(--btn-pr-edge) 34%, transparent);
+  --btn-inset: color-mix(in srgb, var(--key-inset-soft) 52%, transparent);
+}
+[data-btn-material='bloom'] .btn-destructive {
+  --btn-fill: radial-gradient(130% 150% at 30% -10%, var(--btn-danger-hi) 0%, var(--btn-danger) 58%, var(--btn-danger-lo) 100%);
+  --btn-fill-h: radial-gradient(130% 150% at 30% -10%, color-mix(in srgb, var(--btn-danger-hi) 85%, var(--tone-hi)) 0%, var(--btn-danger-hi) 58%, var(--btn-danger) 100%);
+  --btn-stroke: color-mix(in srgb, var(--btn-danger-edge) 30%, transparent);
+  --btn-stroke-h: color-mix(in srgb, var(--btn-danger-edge) 40%, transparent);
+  --btn-inset: color-mix(in srgb, var(--key-inset-soft) 26%, transparent);
+}
+[data-btn-material='bloom'] .btn-secondary,
+[data-btn-material='bloom'] .btn-icon-secondary {
+  --btn-fill: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 30%, var(--key-lift)) 0%, var(--surface-raised) 100%);
+  --btn-fill-h: linear-gradient(180deg, var(--key-lift-hover) 0%, color-mix(in srgb, var(--surface-raised) 70%, var(--key-lift)) 100%);
+  --btn-stroke: color-mix(in srgb, var(--btn-sec) 42%, transparent);
+  --btn-stroke-h: color-mix(in srgb, var(--btn-sec) 62%, transparent);
+  --btn-extra: 0 6px 16px -8px color-mix(in srgb, var(--btn-sec) 34%, transparent), 0 1px 2px color-mix(in srgb, var(--btn-sec) 12%, transparent);
+  --btn-extra-h: 0 12px 24px -9px color-mix(in srgb, var(--btn-sec) 42%, transparent), 0 2px 4px color-mix(in srgb, var(--btn-sec) 14%, transparent);
+}
+[data-btn-material='bloom'] .btn-destructive-outline {
+  --btn-fill: linear-gradient(180deg, var(--key-lift-hover) 0%, color-mix(in srgb, var(--surface-raised) 78%, var(--key-lift)) 100%);
+  --btn-fill-h: linear-gradient(180deg, var(--key-lift-hover) 0%, color-mix(in srgb, var(--surface-raised) 92%, var(--key-lift)) 100%);
+  --btn-stroke: color-mix(in srgb, var(--btn-danger) 38%, transparent);
+  --btn-stroke-h: color-mix(in srgb, var(--btn-danger) 58%, transparent);
+  --btn-extra: 0 6px 16px -8px color-mix(in srgb, var(--btn-danger) 30%, transparent), 0 1px 2px color-mix(in srgb, var(--btn-danger) 10%, transparent);
+  --btn-extra-h: 0 12px 24px -9px color-mix(in srgb, var(--btn-danger) 38%, transparent), 0 2px 4px color-mix(in srgb, var(--btn-danger) 12%, transparent);
+}
+[data-btn-material='bloom'] .btn-quiet {
+  --btn-fill: linear-gradient(180deg, var(--key-lift-hover) 0%, color-mix(in srgb, var(--surface-raised) 70%, var(--key-lift)) 100%);
+  --btn-fill-h: linear-gradient(180deg, var(--key-lift-hover) 0%, color-mix(in srgb, var(--surface-raised) 92%, var(--key-lift)) 100%);
+  --btn-stroke: color-mix(in srgb, var(--shadow-ink) 10%, transparent);
+  --btn-stroke-h: color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+  --btn-inset: var(--key-inset-soft);
+  --btn-extra: 0 4px 10px -6px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
+  --btn-extra-h: 0 8px 18px -8px color-mix(in srgb, var(--shadow-ink) 38%, transparent);
+  --btn-radius: var(--r-pill);
+}
+[data-btn-material='bloom'] .btn-icon {
+  --btn-fill: linear-gradient(180deg, var(--key-lift-hover) 0%, color-mix(in srgb, var(--surface-raised) 70%, var(--key-lift)) 100%);
+  --btn-fill-h: linear-gradient(180deg, var(--key-lift-hover) 0%, color-mix(in srgb, var(--surface-raised) 92%, var(--key-lift)) 100%);
+  --btn-stroke: color-mix(in srgb, var(--shadow-ink) 11%, transparent);
+  --btn-stroke-h: color-mix(in srgb, var(--action-primary) 45%, transparent);
+  --btn-inset: var(--key-inset-soft);
+  --btn-extra: 0 5px 12px -7px color-mix(in srgb, var(--shadow-ink) 34%, transparent);
+  --btn-extra-h: 0 10px 20px -9px color-mix(in srgb, var(--shadow-ink) 42%, transparent);
+  --btn-radius: 12px;
+}
+[data-btn-material='bloom'] .btn-icon-destructive {
+  --btn-fill: color-mix(in srgb, var(--surface-raised) 35%, var(--key-lift));
+  --btn-fill-h: var(--btn-danger);
+  --btn-stroke: color-mix(in srgb, var(--btn-danger) 30%, transparent);
+  --btn-stroke-h: var(--btn-danger-edge);
+  --btn-inset: var(--key-inset-soft);
+  --btn-extra: 0 5px 12px -7px color-mix(in srgb, var(--btn-danger) 28%, transparent);
+  --btn-extra-h: 0 10px 20px -9px color-mix(in srgb, var(--btn-danger) 40%, transparent);
+}
+[data-btn-material='bloom'] .btn-ghost,
+[data-btn-material='bloom'] .btn-destructive-ghost,
+[data-btn-material='bloom'] .btn-icon-ghost {
+  --btn-extra: 0 0 #0000;
+  --btn-extra-h: 0 0 #0000;
+  --btn-inset: transparent;
+}
+
+/* V4 · flat: solid fills, hairline rules, no depth. */
+[data-btn-material='flat'] .btn {
+  --btn-edge: 0px;
+  --btn-glow: transparent;
+  --btn-inset: transparent;
+  --btn-extra: 0 0 #0000;
+  --btn-extra-h: 0 0 #0000;
+  --btn-extra-a: 0 0 #0000;
+  --btn-lift: 0px;
+  --btn-radius: 7px;
+  border-width: 1px;
+}
+[data-btn-material='flat'] .btn:hover {
+  --btn-lift: 0px;
+}
+[data-btn-material='flat'] .btn:active {
+  --btn-lift: 0px;
+  box-shadow: none;
+}
+[data-btn-material='flat'] .btn-primary,
+[data-btn-material='flat'] .btn-icon-primary {
+  --btn-fill: var(--action-primary);
+  --btn-fill-h: color-mix(in srgb, var(--action-primary) 88%, var(--tone-hi));
+  --btn-stroke: transparent;
+  --btn-stroke-h: transparent;
+  --btn-fg: var(--on-primary-fill);
+  --btn-fg-h: var(--on-primary-fill);
+}
+[data-btn-material='flat'] .btn-destructive {
+  --btn-fill: var(--btn-danger);
+  --btn-fill-h: color-mix(in srgb, var(--btn-danger) 88%, var(--tone-hi));
+  --btn-stroke: transparent;
+  --btn-stroke-h: transparent;
+  --btn-fg: var(--action-destructive-ink);
+  --btn-fg-h: var(--action-destructive-ink);
+}
+[data-btn-material='flat'] .btn-secondary,
+[data-btn-material='flat'] .btn-icon-secondary {
+  --btn-fill: transparent;
+  --btn-fill-h: transparent;
+  --btn-stroke: var(--btn-sec);
+  --btn-stroke-h: var(--btn-sec);
+  --btn-fg: var(--btn-sec-ink);
+  --btn-fg-h: var(--btn-sec-ink);
+}
+[data-btn-material='flat'] .btn-destructive-outline {
+  --btn-fill: transparent;
+  --btn-fill-h: transparent;
+  --btn-stroke: var(--btn-danger);
+  --btn-stroke-h: var(--btn-danger);
+  --btn-fg: var(--action-destructive-ink-soft);
+  --btn-fg-h: var(--action-destructive-ink-soft);
+}
+[data-btn-material='flat'] .btn-quiet,
+[data-btn-material='flat'] .btn-icon {
+  --btn-fill: transparent;
+  --btn-fill-h: var(--surface-raised);
+  --btn-stroke: var(--border-subtle);
+  --btn-stroke-h: var(--action-primary);
+  --btn-fg: var(--text-default);
+  --btn-fg-h: var(--accent-primary-ink-soft);
+}
+[data-btn-material='flat'] .btn-icon-destructive {
+  --btn-fill: transparent;
+  --btn-fill-h: color-mix(in srgb, var(--btn-danger) 10%, transparent);
+  --btn-stroke: color-mix(in srgb, var(--btn-danger) 35%, transparent);
+  --btn-stroke-h: var(--btn-danger-edge);
+  --btn-fg: var(--action-destructive-ink-soft);
+  --btn-fg-h: var(--action-destructive-ink-soft);
+}
+
+/* Motion is independent of material. None of the five modes has a dead click. */
+[data-btn-motion='flat-press'] .btn:hover { --btn-lift: -1px; --btn-lift-x: 0px; }
+[data-btn-motion='flat-press'] .btn:active { --btn-lift: 2px; --btn-lift-x: 0px; }
+[data-btn-motion='flat-light'] .btn:not(:disabled):hover {
+  --btn-lift: -0.5px;
+  --btn-lift-x: 0px;
+  filter: brightness(1.02);
+}
+[data-btn-motion='flat-light'] .btn:not(:disabled):active {
+  --btn-lift: 1px;
+  --btn-lift-x: 0px;
+  --btn-edge: 0px;
+  box-shadow: none;
+  filter: brightness(0.96);
+}
+[data-btn-motion='press-shadow'] .btn-ghost:active,
+[data-btn-motion='press-shadow'] .btn-destructive-ghost:active,
+[data-btn-motion='press-shadow'] .btn-icon-ghost:active {
+  background: color-mix(in srgb, var(--btn-sec) 14%, transparent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+}
+[data-btn-motion='flat-still'] .btn:hover,
+[data-btn-motion='flat-still'] .btn:active { --btn-lift: 0px; --btn-lift-x: 0px; }
+[data-btn-motion='flat-still'] .btn-ghost:active,
+[data-btn-motion='flat-still'] .btn-destructive-ghost:active,
+[data-btn-motion='flat-still'] .btn-icon-ghost:active,
+[data-btn-motion='still-shadow'] .btn-ghost:active,
+[data-btn-motion='still-shadow'] .btn-destructive-ghost:active,
+[data-btn-motion='still-shadow'] .btn-icon-ghost:active {
+  --btn-lift: 0px;
+  --btn-lift-x: 0px;
+  --btn-edge: 0px;
+  transform: none;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--btn-sec) 14%, transparent);
+  color: color-mix(in srgb, var(--btn-sec) 75%, var(--text-default));
+}
+[data-btn-motion='still-shadow'] .btn-destructive-ghost:active,
+[data-btn-motion='flat-still'] .btn-destructive-ghost:active {
+  background: color-mix(in srgb, var(--btn-danger) 12%, transparent);
+  color: var(--action-destructive-ink-soft);
+}
+[data-btn-motion] .btn-ghost[data-ghost-mode='press']:hover,
+[data-btn-motion] .btn-destructive-ghost[data-ghost-mode='press']:hover,
+[data-btn-motion] .btn-icon-ghost[data-ghost-mode='press']:hover {
+  --btn-lift: -1px;
+}
+[data-btn-motion] .btn-ghost[data-ghost-mode='press']:active,
+[data-btn-motion] .btn-destructive-ghost[data-ghost-mode='press']:active,
+[data-btn-motion] .btn-icon-ghost[data-ghost-mode='press']:active {
+  --btn-lift: 2px;
+  background: color-mix(in srgb, var(--btn-sec) 14%, transparent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+}
+[data-btn-motion] .btn-ghost[data-ghost-mode='still']:hover,
+[data-btn-motion] .btn-destructive-ghost[data-ghost-mode='still']:hover,
+[data-btn-motion] .btn-icon-ghost[data-ghost-mode='still']:hover {
+  --btn-lift: 0px;
+}
+[data-btn-motion] .btn-ghost[data-ghost-mode='still']:active,
+[data-btn-motion] .btn-destructive-ghost[data-ghost-mode='still']:active,
+[data-btn-motion] .btn-icon-ghost[data-ghost-mode='still']:active {
+  --btn-lift: 0px;
+  --btn-lift-x: 0px;
+  --btn-edge: 0px;
+  transform: none;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--btn-sec) 14%, transparent);
+  color: color-mix(in srgb, var(--btn-sec) 75%, var(--text-default));
+}
+
+/* Ghosts never gain a surface. Motion modes may only change their ink. */
+.btn-icon-ghost:hover,
+.btn-ghost:active,
+.btn-destructive-ghost:active,
+.btn-icon-ghost:active,
+[data-btn-motion] .btn-ghost:active,
+[data-btn-motion] .btn-destructive-ghost:active,
+[data-btn-motion] .btn-icon-ghost:active,
+[data-btn-motion] .btn-ghost[data-ghost-mode='press']:active,
+[data-btn-motion] .btn-destructive-ghost[data-ghost-mode='press']:active,
+[data-btn-motion] .btn-icon-ghost[data-ghost-mode='press']:active,
+[data-btn-motion] .btn-ghost[data-ghost-mode='still']:active,
+[data-btn-motion] .btn-destructive-ghost[data-ghost-mode='still']:active,
+[data-btn-motion] .btn-icon-ghost[data-ghost-mode='still']:active,
+[data-btn-motion='press-shadow'] .btn-ghost:active,
+[data-btn-motion='press-shadow'] .btn-destructive-ghost:active,
+[data-btn-motion='press-shadow'] .btn-icon-ghost:active,
+.btn-still.btn-ghost:active,
+.btn-still.btn-ghost[data-ghost-mode='still']:active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Named presets. The first four reuse the material/motion rules above; the
+   raised preset additionally drops the diffuse glow. */
+[data-btn-preset='raised-press'] .btn {
+  --btn-glow: transparent;
+}
+
+/* soft-depth: translucent surface, blur and a directional hairline. Ghosts
+   keep their no-surface contract. */
+[data-btn-preset='soft-depth'] .btn {
+  backdrop-filter: blur(8px);
+  --btn-radius: 13px;
+  --btn-edge: 0px;
+}
+[data-btn-preset='soft-depth']
+  .btn:not(.btn-primary):not(.btn-destructive):not(.btn-ghost):not(.btn-destructive-ghost):not(.btn-icon-ghost) {
+  --btn-fill: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+  --btn-fill-h: color-mix(in srgb, var(--key-lift-hover) 14%, var(--surface-raised));
+  --btn-stroke: color-mix(in srgb, var(--tone-hi) 28%, transparent);
+  border-top-color: color-mix(in srgb, var(--tone-hi) 38%, transparent);
+  border-left-color: color-mix(in srgb, var(--tone-hi) 28%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--shadow-ink) 22%, transparent);
+}
+[data-btn-preset='soft-depth'] .btn-primary,
+[data-btn-preset='soft-depth'] .btn-destructive {
+  --btn-fill: color-mix(in srgb, var(--action-destructive) 88%, transparent);
+  --btn-fill-h: color-mix(in srgb, var(--btn-danger-hi) 88%, transparent);
+}
+[data-btn-preset='soft-depth'] .btn-primary {
+  --btn-fill: color-mix(in srgb, var(--action-primary) 88%, transparent);
+  --btn-fill-h: color-mix(in srgb, var(--btn-pr-hi) 88%, transparent);
+}
+
+/* Dark stamped keys: black offset, inset shade and a bottom catch-light so
+   the debossed edge reads against a near-black surface. */
+&[data-ds-mode='dark'] [data-btn-material='letterpress'] .btn {
+  --btn-inset: var(--key-inset);
+  --btn-catch: inset 0 -1px 0 color-mix(in srgb, var(--tone-hi) 14%, transparent);
+  --btn-extra: 2px 2px 0 var(--shadow-ink);
+  --btn-extra-h: 3px 3px 0 var(--shadow-ink);
+}
+&[data-ds-mode='dark']
+  [data-btn-material='letterpress']
+  .btn:not(.btn-destructive-outline):not(.btn-icon-destructive) {
+  --btn-stroke: color-mix(in srgb, var(--tone-hi) 22%, transparent);
+  --btn-stroke-h: color-mix(in srgb, var(--tone-hi) 32%, transparent);
+}
+
+/* Focus is a thin offset ring, not a halo. It follows the button's own
+   radius and leaves the fill and lip untouched. */
+.btn:focus-visible {
+  outline: 1.5px solid var(--btn-focus-primary, color-mix(in srgb, var(--action-primary) 70%, var(--text-default)));
+  outline-offset: 3px;
+}
+.btn-secondary:focus-visible,
+.btn-icon-secondary:focus-visible {
+  outline-color: var(--btn-focus-secondary, color-mix(in srgb, var(--btn-sec) 76%, var(--text-default)));
+}
+.btn-destructive:focus-visible,
+.btn-destructive-outline:focus-visible,
+.btn-destructive-ghost:focus-visible,
+.btn-icon-destructive:focus-visible {
+  outline-color: var(--btn-focus-danger, color-mix(in srgb, var(--btn-danger) 70%, var(--text-default)));
+}
+
+/* Pinned states mirror the live interaction styles. */
+.btn[data-preview~='hover'],
+.btn[data-state='hover'] {
+  background: var(--btn-fill-h);
+  color: var(--btn-fg-h);
+  border-color: var(--btn-stroke-h);
+  box-shadow:
+    inset 0 1px 0 var(--btn-inset),
+    0 var(--btn-edge) 0 var(--btn-edge-c-h, var(--btn-edge-c)),
+    0 calc(var(--btn-edge) + 7px) 16px -10px var(--btn-glow),
+    var(--btn-extra-h),
+    var(--btn-catch);
+  --btn-lift: -1px;
+}
+.btn[data-preview~='active'],
+.btn[data-state='pressed'] {
+  --btn-lift: 2px;
+  --btn-edge: 1px;
+  box-shadow: inset 0 1px 0 var(--btn-inset), 0 1px 0 var(--btn-edge-c), var(--btn-extra-a), var(--btn-catch);
+}
+.btn[data-preview~='focus'],
+.btn[data-state='focus'] {
+  outline: 1.5px solid var(--btn-focus-primary, color-mix(in srgb, var(--action-primary) 70%, var(--text-default)));
+  outline-offset: 3px;
+}
+.btn-secondary[data-preview~='focus'],
+.btn-icon-secondary[data-preview~='focus'],
+.btn-secondary[data-state='focus'],
+.btn-icon-secondary[data-state='focus'] {
+  outline-color: var(--btn-focus-secondary, color-mix(in srgb, var(--btn-sec) 76%, var(--text-default)));
+}
+.btn-destructive[data-preview~='focus'],
+.btn-destructive-outline[data-preview~='focus'],
+.btn-icon-destructive[data-preview~='focus'],
+.btn-destructive[data-state='focus'],
+.btn-destructive-outline[data-state='focus'],
+.btn-icon-destructive[data-state='focus'] {
+  outline-color: var(--btn-focus-danger, color-mix(in srgb, var(--btn-danger) 70%, var(--text-default)));
+}
+[data-btn-material='letterpress'] .btn[data-preview~='hover'] { --btn-lift: -1px; --btn-lift-x: -1px; }
+[data-btn-material='letterpress'] .btn[data-preview~='active'] { --btn-lift: 2px; --btn-lift-x: 2px; }
+[data-btn-material='bloom'] .btn[data-preview~='hover'] { --btn-lift: -2px; }
+[data-btn-material='bloom'] .btn[data-preview~='active'] { --btn-lift: 0px; --btn-edge: 0px; }
+[data-btn-material='flat'] .btn[data-preview~='hover'] { --btn-lift: 0px; }
+[data-btn-material='flat'] .btn[data-preview~='active'] { --btn-lift: 0px; box-shadow: none; }
+[data-btn-motion='flat-still'] .btn[data-preview~='hover'],
+[data-btn-motion='still-shadow'] .btn[data-preview~='hover'] { --btn-lift: 0px; }
+[data-btn-motion='flat-still'] .btn[data-preview~='active'],
+[data-btn-motion='still-shadow'] .btn[data-preview~='active'] { --btn-lift: 0px; }
+
+/* Disabled is final: no lip, no glow, no travel, in every mode. */
+.btn:disabled,
+.btn:disabled:hover,
+.btn:disabled:active,
+.btn[aria-disabled='true'],
+.btn[aria-disabled='true']:hover,
+.btn[aria-disabled='true']:active,
+[data-btn-material] .btn:disabled:hover,
+[data-btn-material] .btn:disabled:active,
+[data-btn-material] .btn[aria-disabled='true']:hover,
+[data-btn-material] .btn[aria-disabled='true']:active,
+[data-btn-motion] .btn:disabled:hover,
+[data-btn-motion] .btn:disabled:active,
+[data-btn-motion] .btn[aria-disabled='true']:hover,
+[data-btn-motion] .btn[aria-disabled='true']:active,
+[data-btn-motion] .btn-ghost[data-ghost-mode]:disabled:hover,
+[data-btn-motion] .btn-ghost[data-ghost-mode]:disabled:active,
+[data-btn-motion] .btn-ghost[data-ghost-mode][aria-disabled='true']:hover,
+[data-btn-motion] .btn-ghost[data-ghost-mode][aria-disabled='true']:active {
+  --btn-lift: 0px;
+  --btn-lift-x: 0px;
+  --btn-edge: 0px;
+  --btn-glow: transparent;
+  transform: none;
+  background: var(--btn-fill);
+  color: var(--text-disabled);
+  border-color: var(--btn-stroke);
+  border-style: dashed;
+  box-shadow: none;
+  filter: saturate(0.7);
+  cursor: not-allowed;
+}
+/* Loading keeps the original children as an invisible in-flow sizing cell.
+   The spinner + verb are absolutely positioned over that cell, so only the
+   original label sizes the button and layout never jumps. */
+.btn[data-loading='true'],
+.btn[aria-busy='true'] {
+  position: relative;
+  cursor: progress;
+  pointer-events: none;
+}
+.btn-size-hold {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.btn-loading {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.btn-loading svg {
+  flex: none;
+}
+.btn-loading-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Progress is driven by --progress (0%..100%); data-state is kept as an alias. */
+.btn[data-progress],
+.btn[data-state='progress'] {
+  background: linear-gradient(
+    90deg,
+    var(--action-primary) var(--progress, var(--btn-progress, 0%)),
+    var(--btn-fill) var(--progress, var(--btn-progress, 0%))
+  );
+}
+.btn[data-cooldown],
+.btn[data-state='cooldown'] {
+  --btn-fill: var(--state-active);
+  --btn-fill-h: var(--state-active);
+  --btn-fg: var(--text-disabled);
+  --btn-fg-h: var(--text-disabled);
+  --btn-edge: 0px;
+}
+.btn[data-confirm='armed'],
+.btn[data-state='confirm'] {
+  --btn-stroke: var(--state-warning);
+  --btn-stroke-h: var(--state-warning);
+}
+.btn[data-confirm='armed'] {
+  outline: 1.5px solid var(--state-warning);
+  outline-offset: 3px;
+}
+
+/* Any chevron owned by a button rotates on expansion. */
+.btn[aria-expanded='true'] .btn-chevron,
+.btn[data-popup-open] .btn-chevron,
+.btn[data-open] .btn-chevron {
+  rotate: 180deg;
+}
+
+/* Opt-in states from the button-states prompt. They live on the shared .btn
+   sheet so every page gets the same treatment from a data-state value. */
+.btn[data-state='success'] {
+  --btn-fill: var(--surface-raised);
+  --btn-fill-h: color-mix(in srgb, var(--state-success) 8%, var(--surface-raised));
+  --btn-fg: color-mix(in srgb, var(--state-success) 82%, var(--text-default));
+  --btn-fg-h: color-mix(in srgb, var(--state-success) 82%, var(--text-default));
+  --btn-stroke: color-mix(in srgb, var(--state-success) 45%, transparent);
+  --btn-edge: 0px;
+  --btn-glow: transparent;
+}
+.btn[data-state='error'] {
+  --btn-fill: var(--surface-raised);
+  --btn-fill-h: color-mix(in srgb, var(--state-error) 8%, var(--surface-raised));
+  --btn-fg: color-mix(in srgb, var(--state-error) 82%, var(--text-default));
+  --btn-fg-h: color-mix(in srgb, var(--state-error) 82%, var(--text-default));
+  --btn-stroke: color-mix(in srgb, var(--state-error) 45%, transparent);
+  --btn-edge: 0px;
+  --btn-glow: transparent;
+}
+/* Selected is a real Toggle; Base UI exposes the pressed state on the button. */
+.btn-toggle[data-pressed='true'] {
+  --btn-fill: var(--state-selected);
+  --btn-fill-h: var(--state-selected);
+  --btn-fg: var(--action-primary-ink-soft);
+  --btn-fg-h: var(--action-primary-ink-soft);
+  --btn-stroke: var(--action-primary);
+}
+/* DropdownMenu owns aria-expanded; the shared chevron rule above handles the
+   rotation for any button trigger. This transition keeps it smooth. */
+.btn-menu-trigger svg {
+  transition: rotate 160ms ease-out;
+}
+/* Hold starts as a red-outlined risk action. Pressing fills it from the left;
+   release snaps the fill back to zero, so letting go really cancels. The ink
+   eases into white while the fill grows, instead of flipping at the end. */
+.btn[data-state='hold'],
+.btn[data-hold] {
+  background-color: var(--surface-raised);
+  background-image: linear-gradient(
+    180deg,
+    var(--btn-danger-hi),
+    var(--btn-danger) 52%,
+    var(--btn-danger-lo)
+  );
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  --btn-fg: var(--action-destructive-ink-soft);
+  --btn-fg-h: var(--action-destructive-ink-soft);
+  transition: background-size 280ms ease-out, color 280ms ease-out;
+}
+.btn[data-state='hold'][data-holding='true'],
+.btn[data-hold][data-holding='true'] {
+  background-size: 100% 100%;
+  color: var(--on-hold-fill);
+  transition: background-size 700ms linear, color 520ms ease-in-out 180ms;
+}
+
+.btn-field {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+.btn-note {
+  font-family: var(--font-mono), monospace;
+  font-size: var(--fs-micro);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.btn-note-error {
+  color: var(--state-error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition-duration: 1ms;
+  }
+  .btn:hover {
+    --btn-lift: 0px;
+    --btn-lift-x: 0px;
+  }
+  .btn[data-state='hold'][data-holding='true'],
+  .btn[data-hold][data-holding='true'] {
+    transition-duration: 1ms;
+  }
+}
+
+/* A square 44px target for icon-only uses of labelled variants. */
+.btn-square {
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Per-button still mode for library parts (dialogs, pagers, side panels).
+   Movement stops, but colour still changes on click. */
+.btn-still:hover:not(:focus-visible),
+.btn-still:active:not(:focus-visible) {
+  --btn-lift: 0px;
+  --btn-lift-x: 0px;
+}
+.btn-still:not(:disabled):active {
+  filter: brightness(0.96);
+}
+.btn-still.btn-ghost:active,
+.btn-still.btn-ghost[data-ghost-mode='still']:active {
+  --btn-edge: 0px;
+  transform: none;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--btn-sec) 14%, transparent);
+  color: color-mix(in srgb, var(--btn-sec) 75%, var(--text-default));
+}
+
+/* Secondary accent choices from the reference, mapped to palette roles.
+   Clay is derived from the primary and text so it stays warm on every
+   palette; the other three use roles the palette already defines. */
+[data-btn-accent='clay'] {
+  --btn-accent: color-mix(in srgb, var(--action-primary) 62%, var(--text-default));
+  --btn-accent-ink: var(--text-on-accent);
+}
+[data-btn-accent='wine'] {
+  --btn-accent: var(--accent-opt2);
+  --btn-accent-ink: var(--accent-opt2-ink-soft);
+}
+[data-btn-accent='forest'] {
+  --btn-accent: var(--accent-secondary);
+  --btn-accent-ink: var(--accent-secondary-ink-soft);
+}
+[data-btn-accent='ink'] {
+  --btn-accent: var(--text-default);
+  --btn-accent-ink: var(--surface-page);
+}
+
+/* ---------- palette chip -------------------------------------------------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  transition: transform var(--dur-1) var(--ease), border-color var(--dur-2),
+    background-color var(--dur-2), box-shadow var(--dur-2);
+}
+
+.chip:hover {
+  background: var(--surface-raised);
+  border-color: var(--action-primary);
+  transform: translateY(-1px);
+}
+
+.chip:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--surface-page);
+  border-color: var(--action-primary);
+  box-shadow: inset 0 0 0 1px var(--action-primary);
+}
+
+.chip-dots {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%);
+}
+
+.chip-label {
+  font-family: var(--font-mono), monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.chip[aria-pressed='true'] .chip-label {
+  color: var(--text-default);
+}
+
+/* ---------- colour swatch ------------------------------------------------- */
+.swatch-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.swatch-group-label {
+  font-family: var(--font-mono), monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.swatch-group-label--pop {
+  color: var(--accent-pop-ink-soft);
+  opacity: 1;
+}
+
+.swatch-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: var(--swatch-w, 54px);
+  padding: 0;
+  text-align: left;
+  cursor: copy;
+}
+
+.swatch--sm {
+  --swatch-w: 40px;
+}
+
+.swatch--md {
+  --swatch-w: 54px;
+}
+
+.swatch--lg {
+  --swatch-w: 64px;
+}
+
+.swatch-chip {
+  display: block;
+  width: 100%;
+  height: 54px;
+  border-radius: var(--r-1);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+  transition: background-color var(--dur-3), transform var(--dur-1) var(--ease);
+}
+
+.swatch:hover .swatch-chip {
+  transform: translateY(-2px);
+}
+
+.swatch-name {
+  width: 100%;
+  margin-top: 5px;
+  font-family: var(--font-mono), monospace;
+  font-size: 9px;
+  line-height: 1.3;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.swatch-hex {
+  width: 100%;
+  font-family: var(--font-mono), monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: color var(--dur-2);
+}
+
+.swatch[data-copied='true'] .swatch-hex {
+  color: var(--accent-primary-ink-soft);
+  opacity: 1;
+}
+
+.swatch[data-copied='true'] .swatch-chip {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 2px;
+}
+
+/* ---------- switch -------------------------------------------------------- */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--surface-page);
+  color: var(--text-default);
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: border-color var(--dur-2), background-color var(--dur-2),
+    transform var(--dur-1) var(--ease);
+}
+
+.switch:hover {
+  border-color: var(--action-primary);
+  transform: translateY(-1px);
+}
+
+.switch:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.switch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-subtle);
+  transition: background-color var(--dur-2), box-shadow var(--dur-2);
+}
+
+.switch-state {
+  font-variant-numeric: tabular-nums;
+  opacity: var(--opacity-disabled);
+  transition: opacity var(--dur-2);
+}
+
+.switch[aria-pressed='true'] {
+  border-color: var(--action-primary);
+  box-shadow: inset 0 0 0 1px var(--action-primary);
+}
+
+.switch[aria-pressed='true'] .switch-dot {
+  background: var(--action-primary);
+  box-shadow: 0 0 0 3px var(--surface-raised);
+}
+
+.switch[aria-pressed='true'] .switch-state {
+  opacity: var(--opacity-strong);
+}
+
+/* ---------- card ---------------------------------------------------------- */
+.card {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-2);
+  background: var(--surface-raised);
+  transition: transform var(--dur-1) var(--ease), border-color var(--dur-2),
+    box-shadow var(--dur-2), background-color var(--dur-3);
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  border-color: var(--action-primary);
+  box-shadow: var(--elevation-2);
+}
+
+/* ---------- pill ---------------------------------------------------------- */
+.pill {
+  padding: 4px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  font-family: var(--font-mono), monospace;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Specimen controls. Used by the showcase sections; no section knowledge.
+   ========================================================================== */
+
+/* ---------- toggle switches ---------------------------------------------- */
+.toggle-list {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.toggle-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.toggle-copy b {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.toggle-copy small {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.toggle {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--surface-raised);
+  transition: background-color var(--dur-2), border-color var(--dur-2);
+}
+
+.toggle:hover {
+  border-color: var(--action-primary);
+}
+
+.toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform var(--dur-2) var(--ease), background-color var(--dur-2);
+}
+
+.toggle[aria-checked='true'] {
+  background: var(--action-primary);
+  border-color: var(--action-primary);
+}
+
+.toggle[aria-checked='true'] .toggle-thumb {
+  transform: translateX(18px);
+  background: var(--text-on-accent);
+}
+
+/* ---------- segmented control -------------------------------------------- */
+/* The inset track and paper-white selected pill from the button sheet. The
+   same treatment is used by the spec customisers and the tab primitive. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--surface-raised);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--shadow-ink) 8%, transparent);
+}
+
+.segment {
+  appearance: none;
+  min-height: 0;
+  padding: 9px 15px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-body), sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: none;
+  transition: background-color var(--dur-2), color var(--dur-2),
+    box-shadow var(--dur-2), border-color var(--dur-2);
+}
+
+.segment:hover {
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+  color: var(--text-default);
+}
+
+.segment[aria-pressed='true'],
+.segment[aria-selected='true'],
+.segment[data-active] {
+  border-color: transparent;
+  background: var(--surface-page);
+  color: var(--text-default);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--shadow-ink) 14%, transparent),
+    0 4px 10px -6px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
+}
+
+.segment:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--action-primary) 80%, var(--text-default));
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.cell-hint {
+  margin-top: var(--s-3);
+  font-family: var(--font-mono), monospace;
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+/* ---------- form fields --------------------------------------------------- */
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.input-wrap,
+.select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field-icon {
+  position: absolute;
+  left: 12px;
+  font-size: 15px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.input,
+.select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-1);
+  background: var(--surface-page);
+  font-size: 12.5px;
+  transition: border-color var(--dur-2), box-shadow var(--dur-2);
+}
+
+.input-wrap .input {
+  padding-left: 36px;
+}
+
+/* shadcn InputGroup owns the border and height; its nested token-backed Input
+   must not reapply the standalone field's min-height, border or padding. */
+[data-slot="input-group"] > .input {
+  min-height: 0;
+  height: 100%;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.input:hover,
+.select:hover {
+  border-color: var(--text-muted);
+}
+
+.input:focus-visible,
+.select:focus-visible {
+  outline: 1.5px solid var(--btn-focus-primary, color-mix(in srgb, var(--action-primary) 70%, var(--text-default)));
+  outline-offset: 3px;
+  border-color: var(--action-primary);
+  box-shadow: none;
+}
+
+.select:focus-visible {
+  border-color: var(--select-accent);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.input--error {
+  border-color: var(--state-error);
+  box-shadow: inset 3px 0 0 var(--state-error);
+}
+
+.select {
+  appearance: none;
+  padding-right: 36px;
+  cursor: pointer;
+  --select-accent: var(--action-primary);
+  --select-accent-ink: var(--action-primary-ink);
+}
+
+/* Size and tone are props on SelectTrigger, mirrored onto both the wrap and
+   the trigger so the arrow can follow the control. */
+.select[data-size='sm'],
+.select-wrap[data-size='sm'] .select {
+  min-height: 34px;
+  padding-right: 32px;
+  font-size: 11.5px;
+}
+
+.select[data-size='lg'],
+.select-wrap[data-size='lg'] .select {
+  min-height: 50px;
+  padding-right: 40px;
+  font-size: 14px;
+}
+
+.select[data-tone='secondary'],
+.select-wrap[data-tone='secondary'] .select {
+  --select-accent: var(--action-secondary);
+  --select-accent-ink: var(--action-secondary-ink);
+}
+
+.select[data-tone='destructive'],
+.select-wrap[data-tone='destructive'] .select {
+  --select-accent: var(--action-destructive);
+  --select-accent-ink: var(--action-destructive-ink);
+}
+
+.select[data-invalid='true'],
+.select-wrap[data-invalid='true'] .select {
+  border-color: var(--state-error);
+  box-shadow: inset 3px 0 0 var(--state-error);
+}
+
+.select[data-disabled] {
+  color: var(--text-disabled);
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.select-arrow {
+  position: absolute;
+  right: 12px;
+  font-size: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.select-wrap[data-size='sm'] .select-arrow {
+  right: 10px;
+  font-size: 12px;
+}
+
+.select-wrap[data-size='lg'] .select-arrow {
+  right: 14px;
+  font-size: 16px;
+}
+
+.select[data-slot='select-trigger'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.select-positioner {
+  z-index: var(--z-overlay);
+}
+
+.select-popup {
+  min-width: var(--anchor-width);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-1);
+  background: var(--surface-page);
+  box-shadow: var(--elevation-3);
+  --select-accent: var(--action-primary);
+  --select-accent-ink: var(--action-primary-ink);
+}
+
+.select-popup[data-tone='secondary'] {
+  --select-accent: var(--action-secondary);
+  --select-accent-ink: var(--action-secondary-ink);
+}
+
+.select-popup[data-tone='destructive'] {
+  --select-accent: var(--action-destructive);
+  --select-accent-ink: var(--action-destructive-ink);
+}
+
+.select-list {
+  padding: 4px;
+}
+
+.select-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: calc(var(--r-1) - 2px);
+  font-size: 12.5px;
+  color: var(--text-default);
+  cursor: pointer;
+  outline: none;
+}
+
+.select-item[data-highlighted] {
+  background: var(--surface-raised);
+}
+
+.select-popup[data-size='sm'] .select-item {
+  min-height: 30px;
+  font-size: 11.5px;
+}
+
+.select-popup[data-size='lg'] .select-item {
+  min-height: 42px;
+  font-size: 14px;
+}
+
+.select-item[data-selected] {
+  color: var(--select-accent-ink);
+}
+
+.select-item-indicator {
+  display: inline-flex;
+  color: var(--select-accent-ink);
+}
+
+.select-item-indicator .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.field-hint,
+.field-error {
+  margin-top: 6px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.field-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--state-error-soft);
+}
+
+.field-error .icon {
+  font-size: 13px;
+}
+
+/* ---------- checkboxes and radios ---------------------------------------- */
+/* Size, tone and invalid state travel as data attributes from the wrapper.
+   Defining the custom properties on both the list and the item means a group
+   can set a default and a single item can override it. */
+.choice-list,
+.choice {
+  --choice-size: 17px;
+  --choice-font: 12px;
+  --choice-row: 22px;
+  --choice-accent: var(--action-primary);
+  --choice-accent-ink: var(--action-primary-ink);
+}
+
+.choice-list {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.choice[data-size='sm'],
+.choice-list[data-size='sm'] {
+  --choice-size: 14px;
+  --choice-font: 11px;
+  --choice-row: 18px;
+}
+
+.choice[data-size='lg'],
+.choice-list[data-size='lg'] {
+  --choice-size: 20px;
+  --choice-font: 13px;
+  --choice-row: 26px;
+}
+
+.choice[data-tone='secondary'],
+.choice-list[data-tone='secondary'] {
+  --choice-accent: var(--action-secondary);
+  --choice-accent-ink: var(--action-secondary-ink);
+}
+
+.choice[data-tone='destructive'],
+.choice-list[data-tone='destructive'] {
+  --choice-accent: var(--action-destructive);
+  --choice-accent-ink: var(--action-destructive-ink);
+}
+
+.choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--choice-row);
+  font-size: var(--choice-font);
+  cursor: pointer;
+}
+
+.choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.choice-box,
+.choice-dot {
+  display: grid;
+  place-items: center;
+  width: var(--choice-size);
+  height: var(--choice-size);
+  flex: none;
+  border: 1.5px solid var(--text-muted);
+  color: var(--choice-accent-ink);
+  transition: background-color var(--dur-2), border-color var(--dur-2);
+}
+
+.choice-box {
+  border-radius: 4px;
+}
+
+.choice-dot {
+  border-radius: 50%;
+}
+
+.choice-box .icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+  opacity: 0;
+  transition: opacity var(--dur-1);
+}
+
+.choice input:checked + .choice-box,
+.choice[data-checked] .choice-box,
+.choice[aria-checked="true"] .choice-box {
+  background: var(--choice-accent);
+  border-color: var(--choice-accent);
+}
+
+.choice input:checked + .choice-box .icon,
+.choice[data-checked] .choice-box .icon,
+.choice[aria-checked="true"] .choice-box .icon {
+  opacity: 1;
+}
+
+.choice input:checked + .choice-dot,
+.choice[data-checked] .choice-dot,
+.choice[aria-checked="true"] .choice-dot {
+  background: var(--choice-accent);
+  border-color: var(--choice-accent);
+}
+
+.choice:hover .choice-box,
+.choice:hover .choice-dot {
+  border-color: var(--choice-accent);
+}
+
+.choice input:focus-visible + .choice-box,
+.choice input:focus-visible + .choice-dot,
+.choice:focus-visible .choice-box,
+.choice:focus-visible .choice-dot {
+  outline: 1.5px solid var(--btn-focus-primary, color-mix(in srgb, var(--action-primary) 70%, var(--text-default)));
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.choice[data-invalid='true'] .choice-box,
+.choice[data-invalid='true'] .choice-dot,
+.choice-list[data-invalid='true'] .choice-box,
+.choice-list[data-invalid='true'] .choice-dot {
+  border-color: var(--state-error);
+  box-shadow: inset 0 0 0 1px var(--state-error);
+}
+
+.choice[data-disabled],
+.choice-list[data-disabled] .choice {
+  color: var(--text-disabled);
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.choice[data-disabled] .choice-box,
+.choice[data-disabled] .choice-dot,
+.choice-list[data-disabled] .choice-box,
+.choice-list[data-disabled] .choice-dot {
+  border-color: var(--text-disabled);
+}
+
+/* ---------- data table ---------------------------------------------------- */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.data-table th {
+  padding: 8px 10px;
+  border-bottom: 1.5px solid var(--border-subtle);
+  font-family: var(--font-mono), monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover {
+  background: var(--surface-raised);
+}
+
+.data-table b {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.data-table small {
+  display: block;
+  margin-top: 1px;
+  font-family: var(--font-mono), monospace;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.data-table .num {
+  text-align: right;
+  font-family: var(--font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- KPI ----------------------------------------------------------- */
+.kpi {
+  display: grid;
+  gap: 4px;
+}
+
+.kpi-label {
+  font-family: var(--font-mono), monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.kpi-value {
+  font-family: var(--font-title), serif;
+  font-style: var(--title-style);
+  font-weight: var(--title-weight);
+  font-size: clamp(36px, 3.5vw, 50px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-value span {
+  margin-left: 4px;
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+/* Deltas are outcomes, not accents: green for an improvement, semantic red
+   for a regression. The secondary palette colour can be vermillion, so it
+   must never carry a positive number. */
+.kpi-trend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--state-success-soft);
+}
+
+.kpi-trend--bad {
+  color: var(--action-destructive-ink-soft);
+}
+
+.kpi-trend span {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.sparkline {
+  width: 100%;
+  height: 46px;
+  margin-top: var(--s-2);
+  overflow: visible;
+}
+
+.sparkline polyline {
+  fill: none;
+  stroke: var(--accent-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ---------- code surface -------------------------------------------------- */
+.code-block {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-2);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.code-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.code-top > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-1);
+  font-family: var(--font-mono), monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  transition: border-color var(--dur-2), color var(--dur-2),
+    transform var(--dur-1) var(--ease);
+}
+
+.code-copy:hover {
+  border-color: var(--action-primary);
+  color: var(--accent-primary-ink-soft);
+  transform: translateY(-1px);
+}
+
+.code-block pre {
+  margin: 0;
+  padding: var(--s-4);
+  overflow-x: auto;
+  font-family: var(--font-mono), monospace;
+  font-size: 11.5px;
+  line-height: 1.8;
+}
+
+/* Tailwind preflight would otherwise put UA monospace on the inner code. */
+.code-block pre code {
+  font-family: var(--font-mono), monospace;
+  font-size: inherit;
+}
+
+.tok-key { color: var(--accent-primary-ink-soft); }
+.tok-val { color: var(--accent-secondary-ink-soft); }
+.tok-comment { color: var(--text-muted); }
+
+/* ---------- container card ------------------------------------------------ */
+.surface-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-2);
+  background: var(--surface-page);
+  overflow: hidden;
+}
+
+.surface-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.surface-head h3 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.surface-head p {
+  margin-top: 2px;
+  font-family: var(--font-mono), monospace;
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.release-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.release-list li:last-child {
+  border-bottom: 0;
+}
+
+.release-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.release-list b {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.release-list small {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.release-list time {
+  margin-left: auto;
+  font-family: var(--font-mono), monospace;
+  font-size: 9px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ---------- feedback banners ---------------------------------------------- */
+/* In-page notice: a two-column grid. Icon sits on the left; the kick, title,
+   copy and action stack in the right column so nothing can overlap. */
+.banner {
+  --banner-ink: var(--accent-primary-ink-soft);
+  --banner-accent: var(--action-primary);
+  --banner-icon-ink: var(--text-on-accent);
+  display: grid;
+  grid-template-columns: 30px minmax(240px, 1fr);
+  column-gap: 14px;
+  row-gap: 8px;
+  align-items: start;
+  padding: 22px 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-3);
+  background: color-mix(in srgb, var(--surface-raised) 60%, var(--surface-page));
+  color: var(--text-default);
+  font-size: 12.5px;
+  line-height: 1.5;
+  transition: background var(--dur-2), border-color var(--dur-2);
+}
+
+.banner--info {
+  --banner-accent: var(--action-primary);
+  --banner-ink: var(--accent-primary-ink-soft);
+}
+
+/* Vermillion reads as error here; the icon uses the pop fill and the copy uses
+   its readable ink so the banner stays legible on the parchment card. */
+.banner--error {
+  --banner-accent: var(--accent-pop);
+  --banner-ink: var(--accent-pop-ink-soft);
+  --banner-icon-ink: var(--on-pop);
+}
+
+.banner--success {
+  --banner-accent: var(--accent-secondary);
+  --banner-ink: var(--accent-secondary-ink-soft);
+  --banner-icon-ink: var(--on-sc);
+}
+
+.banner--caution {
+  --banner-accent: var(--accent-opt1);
+  --banner-ink: var(--accent-opt1-ink);
+  --banner-icon-ink: var(--accent-opt1-ink);
+}
+
+.banner-icon {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-pill);
+  background: var(--banner-accent);
+  color: var(--banner-icon-ink);
+}
+
+.banner-icon .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.banner-kick {
+  grid-column: 2;
+  grid-row: 1;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--banner-ink);
+}
+
+.banner-body {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 240px;
+}
+
+.banner-title {
+  font-family: var(--font-title), serif;
+  font-style: var(--title-style);
+  font-weight: var(--title-weight);
+  font-size: clamp(15px, 1.2vw, 18px);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: inherit;
+}
+
+.banner-text {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.banner-action {
+  grid-column: 2;
+  grid-row: 3;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--banner-ink);
+  white-space: nowrap;
+  transition: gap var(--dur-2) var(--ease);
+}
+
+.banner-action .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.banner-action:hover {
+  gap: 12px;
+}
+
+/* --- profile.css --- */
+/* ==========================================================================
+   Applied profile — Nordic Light + design-profile defaults, serif titles off,
+   compact density. Tokens come from DS.theme.compute and font roles from
+   DS.typography.applyVars. Regenerate rather than hand-editing. */
+& {
+  --bg: #F4F6F8;
+  --sf: #E5EBF2;
+  --tx: #0E1724;
+  --tm: #4F6178;
+  --pr: #1B5488;
+  --sc: #A85A22;
+  --pop: #C43228;
+  --o1: #506584;
+  --o2: #2B735D;
+  --bd: rgb(14 23 36 / 0.12);
+  --surface-page: #F4F6F8;
+  --surface-raised: #E5EBF2;
+  --text-default: #0E1724;
+  --text-muted: #4F6178;
+  --action-primary: #1B5488;
+  --action-secondary: #A85A22;
+  --action-primary-ink: #fff;
+  --action-secondary-ink: #fff;
+  --on-accent: #fff;
+  --on-sc: #fff;
+  --on-pop: #fff;
+  --on-o1: #ffffff;
+  --on-o2: #fff;
+  --action-destructive: #B71C1C;
+  --action-destructive-ink: #fff;
+  --action-destructive-ink-soft: #B71C1C;
+  --on-hold-fill: #fff;
+  --text-on-opt1: #ffffff;
+  --tone-hi: #ffffff;
+  --tone-lo: #0E1724;
+  --key-lift: #ffffff;
+  --key-lift-hover: #ffffff;
+  --key-inset: rgb(255 255 255 / 0.58);
+  --key-inset-soft: #ffffff;
+  --text-disabled: #5a6a7c;
+  --shadow-ink: #0E1724;
+  --elevation-1: 0 2px 0 rgb(0 0 0 / 14%);
+  --elevation-2: 0 3px 0 rgb(0 0 0 / 16%), 0 12px 20px -14px rgb(0 0 0 / 45%);
+  --elevation-3: 0 8px 24px rgb(0 0 0 / 8%);
+  --btn-pr-hi: #4d7aa2;
+  --btn-pr-lo: #194d7c;
+  --btn-pr-hi-hover: #4d7aa2;
+  --btn-pr-edge: #17426a;
+  --btn-danger-hi: #c74e4e;
+  --btn-danger-lo: #9c1b1d;
+  --btn-danger-hi-hover: #c74e4e;
+  --btn-danger-edge: #811a1f;
+  --pr-ink: #1B5488;
+  --pr-display: #1B5488;
+  --sc-ink: #A85A22;
+  --pop-ink: #C43228;
+  --o1-ink: #506584;
+  --o2-ink: #2B735D;
+  --pr-ui: #1B5488;
+  --pr-ink-sf: #1B5488;
+  --sc-ink-sf: #a05620;
+  --pop-ink-sf: #C43228;
+  --o1-ink-sf: #506584;
+  --o2-ink-sf: #2B735D;
+  --btn-focus-primary: #1b5488;
+  --btn-focus-secondary: #a85a22;
+  --btn-focus-danger: #b71c1c;
+  --state-error: #C43228;
+  --state-error-soft: #C43228;
+  --state-error-ink: #fff;
+  --state-success: #256F3E;
+  --state-success-soft: #256F3E;
+  --state-success-ink: #fff;
+  --state-warning: #A85A22;
+  --state-warning-soft: #a05620;
+  --state-warning-ink: #ffffff;
+  --state-info: #1B5488;
+  --state-info-soft: #1B5488;
+  --state-info-ink: #fff;
+  --background: var(--surface-page);
+  --foreground: var(--text-default);
+  --card: var(--surface-raised);
+  --card-foreground: var(--text-default);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--text-default);
+  --primary: var(--action-primary);
+  --primary-foreground: var(--action-primary-ink);
+  --secondary: var(--action-secondary);
+  --secondary-foreground: var(--action-secondary-ink);
+  --muted: var(--surface-raised);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--state-hover);
+  --accent-foreground: var(--text-default);
+  --destructive: var(--action-destructive);
+  --destructive-foreground: var(--action-destructive-ink);
+  --border: var(--border-subtle);
+  --input: var(--border-subtle);
+  --ring: var(--state-focus);
+  --font-body: 'DM Sans', system-ui, sans-serif;
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans-title: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, monospace;
+  --font-title: var(--font-sans-title);
+  --title-style: normal;
+  --title-weight: 700;
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-title);
+  --btn-sec-ink: #8a4718;
+  --row-pad: var(--s-2);
+  --cell-pad: 8px;
+  --example-gap: var(--s-4);
+}
+
+font-size: 14px;
+line-height: 1.55;
+
+.ds-title {
+  font-family: var(--font-title), serif;
+  font-style: var(--title-style);
+  font-weight: var(--title-weight);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.ds-mono {
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+p {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.btn {
+  --btn-sec-ink: #8a4718;
+  font-size: 13px;
+}
+
+.btn-sm {
+  font-size: 12.5px;
+}
+
+[data-slot='badge'] {
+  font-size: 12.5px;
+  line-height: 1.3;
+  padding-block: 3px;
+}
+
+th,
+td {
+  padding: var(--cell-pad);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+th {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+}
