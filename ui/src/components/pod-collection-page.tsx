@@ -38,6 +38,8 @@ const SORT_OPTIONS = [
 export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
   const {
     selectedProjectDrilldown,
+    libraryPods,
+    libraryLoading,
     visiblePods,
     categories,
     projects,
@@ -72,6 +74,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
     openPod,
     togglePin,
     deletePod,
+    openNewPodDialog,
   } = workspace
 
   const categoryFilters = [
@@ -85,6 +88,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
     { value: "all", label: "All Projects" },
     ...projects.map((project) => ({ value: project, label: project })),
   ]
+  const workspaceIsEmpty = !libraryLoading && libraryPods.length === 0
 
   return (
     <section className="flex flex-col gap-4">
@@ -142,8 +146,8 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <SelectField
               value={selectedCategory}
               onValueChange={(value) =>
@@ -151,6 +155,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
               }
               options={categoryFilters}
               ariaLabel="Filter by category"
+              className="w-full sm:w-auto"
             />
 
             {!selectedProjectDrilldown && (
@@ -161,7 +166,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
                 ariaLabel="Filter by project"
                 placeholder="All projects"
                 allowCreate={false}
-                className="w-40 text-sm"
+                className="w-full text-sm sm:w-40"
               />
             )}
 
@@ -172,6 +177,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
               }
               options={TIME_FILTERS}
               ariaLabel="Filter by timeframe"
+              className="w-full sm:w-auto"
             />
 
             <SelectField
@@ -179,10 +185,11 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
               onValueChange={(value) => setSortBy(value as typeof sortBy)}
               options={SORT_OPTIONS}
               ariaLabel="Sort pods"
+              className="w-full sm:w-auto"
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-end gap-1.5 sm:w-auto">
             <Button
               variant={multiSelectActive ? "primary" : "secondary"}
               size="icon"
@@ -275,15 +282,21 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
       {visiblePods.length === 0 ? (
         <Card className="space-y-3 p-8 text-center">
           <p className="text-xs font-medium text-text-muted">
-            {loading
+            {loading || libraryLoading
               ? "Loading pods…"
-              : "No pods match the current search or filter criteria."}
+              : workspaceIsEmpty
+                ? "No pods yet"
+                : "No pods match the current search or filters."}
           </p>
-          {!loading && (
+          {!loading && !libraryLoading && workspaceIsEmpty ? (
+            <Button variant="primary" size="sm" onClick={openNewPodDialog}>
+              Create your first pod
+            </Button>
+          ) : !loading && !libraryLoading ? (
             <Button variant="secondary" size="sm" onClick={resetFilters}>
               Reset filters
             </Button>
-          )}
+          ) : null}
         </Card>
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
