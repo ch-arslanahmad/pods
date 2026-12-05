@@ -57,12 +57,14 @@ export default function App() {
                 pods={workspace.libraryPods}
                 projects={workspace.projectResults}
                 totalProjects={workspace.projectPagination?.totalElements ?? workspace.totalProjects}
+                loading={workspace.projectLoading}
                 searchQuery={workspace.projectSearch}
                 onSearchChange={workspace.setProjectSearch}
                 page={workspace.projectPagination?.page ?? 1}
                 totalPages={workspace.projectPagination?.totalPages ?? 1}
                 onPageChange={workspace.goToProjectPage}
                 onDrillProject={workspace.drillIntoProject}
+                onCreatePod={workspace.openNewPodDialog}
               />
             }
           />

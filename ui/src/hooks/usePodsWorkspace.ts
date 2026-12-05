@@ -69,12 +69,15 @@ export function usePodsWorkspace() {
   const [projectTotal, setProjectTotal] = useState(0)
   const [projectResults, setProjectResults] = useState<string[]>([])
   const [projectPagination, setProjectPagination] = useState<PageMeta | null>(null)
+  const [projectLoading, setProjectLoading] = useState(true)
   const [connections, setConnections] = useState<ConnectionStatus[]>([])
   const [tunnel, setTunnel] = useState<TunnelStatus>({ providers: [] })
+  const [metaLoading, setMetaLoading] = useState(true)
   const [health, setHealth] = useState<"checking" | "online" | "offline">(
     "checking"
   )
   const [loading, setLoading] = useState(false)
+  const [libraryLoading, setLibraryLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [podPagination, setPodPagination] = useState<PageMeta | null>(null)
   const [activePodDetail, setActivePodDetail] = useState<Pod | null>(null)
@@ -207,6 +210,7 @@ export function usePodsWorkspace() {
     setProjectPageState({ key: debouncedProjectSearch, value: next })
 
   const refreshLibrary = useCallback(async () => {
+    setLibraryLoading(true)
     try {
       const result = await api.listPods({
         size: 1000,
@@ -218,10 +222,13 @@ export function usePodsWorkspace() {
       )
     } catch (reason) {
       showError(reason)
+    } finally {
+      setLibraryLoading(false)
     }
   }, [showError])
 
   const refreshMeta = useCallback(async () => {
+    setMetaLoading(true)
     api
       .ping()
       .then(() => setHealth("online"))
@@ -242,6 +249,8 @@ export function usePodsWorkspace() {
       setTunnel(tunnelStatus)
     } catch (reason) {
       showError(reason)
+    } finally {
+      setMetaLoading(false)
     }
   }, [showError])
 
@@ -300,6 +309,7 @@ export function usePodsWorkspace() {
 
   const refreshProjects = useCallback(
     async (nextPage: number) => {
+      setProjectLoading(true)
       try {
         const result = await api.listProjects({
           query: debouncedProjectSearch || undefined,
@@ -319,6 +329,8 @@ export function usePodsWorkspace() {
         setProjectResults([])
         setProjectPagination(null)
         showError(reason)
+      } finally {
+        setProjectLoading(false)
       }
     },
     [debouncedProjectSearch, showError]
@@ -671,6 +683,7 @@ export function usePodsWorkspace() {
     projects,
     connections,
     tunnel,
+    metaLoading,
     health,
     loading,
     error,
@@ -680,6 +693,8 @@ export function usePodsWorkspace() {
     totalProjects: projectTotal,
     projectResults,
     projectPagination,
+    projectLoading,
+    libraryLoading,
     projectSearch,
     setProjectSearch,
     goToProjectPage,
