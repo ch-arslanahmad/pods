@@ -650,7 +650,7 @@ export function usePodsWorkspace() {
   const runTunnelAction = async (
     action: "start" | "stop" | "restart",
     provider: string
-  ) => {
+  ): Promise<TunnelActionResult> => {
     try {
       const result: TunnelActionResult = await api.tunnelAction(action, provider)
       const status = await api.tunnelStatus()
@@ -660,8 +660,16 @@ export function usePodsWorkspace() {
           ? `${provider} ${action} succeeded`
           : result.error ?? `${provider} ${action} failed`
       )
+      return result
     } catch (reason) {
       showError(reason)
+      return {
+        provider,
+        action,
+        ok: false,
+        url: null,
+        error: reason instanceof Error ? reason.message : "Unexpected error",
+      }
     }
   }
 
