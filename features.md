@@ -100,6 +100,21 @@ Features:
 - API key management
 - LLM Extraction workflow: pick provider -> paste text -> extract -> copy to pod
 
+### UI review follow-ups
+
+**Status:** next
+
+- Confirm Overview's recent pods are ordered by recency; sort them explicitly if the workspace hook does not guarantee it.
+- Make project and pod cards keyboard accessible with link/button semantics and visible focus states.
+- Label the pod editor's Save action and disable it when there are no unsaved changes.
+- Replace placeholder project descriptions with useful content or remove them.
+- Add clear empty states for projects and pods, distinguishing an empty workspace from filters with no matches.
+- Make the Pods toolbar usable on narrow screens.
+- Show tunnel action progress and errors in Integrations.
+- Render Markdown in the pod editor preview if Markdown is the intended content format.
+- Decide whether Showcase is development-only; remove its production route or make it discoverable in navigation.
+- Review Overview metrics for useful click-through actions and ensure the page handles empty project and pod lists.
+
 ---
 
 ## Browser Extension
