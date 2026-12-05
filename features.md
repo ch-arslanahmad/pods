@@ -102,18 +102,18 @@ Features:
 
 ### UI review follow-ups
 
-**Status:** next
+**Status:** done
 
-- Confirm Overview's recent pods are ordered by recency; sort them explicitly if the workspace hook does not guarantee it.
-- Make project and pod cards keyboard accessible with link/button semantics and visible focus states.
-- Label the pod editor's Save action and disable it when there are no unsaved changes.
-- Replace placeholder project descriptions with useful content or remove them.
-- Add clear empty states for projects and pods, distinguishing an empty workspace from filters with no matches.
-- Make the Pods toolbar usable on narrow screens.
-- Show tunnel action progress and errors in Integrations.
-- Render Markdown in the pod editor preview if Markdown is the intended content format.
-- Decide whether Showcase is development-only; remove its production route or make it discoverable in navigation.
-- Review Overview metrics for useful click-through actions and ensure the page handles empty project and pod lists.
+- [x] Sort Overview's recent pods by last update.
+- [x] Make project and pod cards keyboard accessible with visible focus states.
+- [x] Label the pod editor's Save action and disable it when unchanged.
+- [x] Replace placeholder project descriptions with linked pod counts and a useful empty-state explanation.
+- [x] Distinguish empty projects and pods from searches or filters with no matches.
+- [x] Reflow the Pods toolbar for narrow screens.
+- [x] Show tunnel action progress and errors in Integrations.
+- [x] Keep the editor preview as plain text; the repo does not define pod content as Markdown (Markdown is only documented as an export format).
+- [x] Remove the development component Showcase from production routing.
+- [x] Add click-through actions to Overview summary cards and useful empty states.
 
 ---
 
