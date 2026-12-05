@@ -1,9 +1,12 @@
 import json
 import sqlite3
+from pathlib import Path
+
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from auth import core, storage
 from auth.endpoints import app as auth_app
@@ -343,8 +346,26 @@ class OAuthProtectionMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+UI_DIST = Path(__file__).resolve().parent / "ui" / "dist"
+
+
+async def ui_root(_request):
+    return RedirectResponse(url="/ui/")
+
+
+async def ui_spa(request):
+    index_file = UI_DIST / "index.html"
+    if not index_file.is_file():
+        return Response(
+            "Pods UI is not built. Run: cd ui && pnpm install && pnpm build",
+            status_code=503,
+        )
+    return FileResponse(index_file)
+
+
 def create_app() -> Starlette:
     routes = [
+        Route("/", ui_root, methods=["GET"]),
         Route("/api/ping", ping, methods=["GET"]),
         Route("/api/pods", list_pods, methods=["GET"]),
         Route("/api/pods", create_pod, methods=["POST"]),
@@ -357,6 +378,13 @@ def create_app() -> Starlette:
         Route("/api/tunnel", get_tunnel_status, methods=["GET"]),
         Route("/api/tunnel/{action}", post_tunnel_action, methods=["POST"]),
         Route("/api/openapi.json", openapi_spec, methods=["GET"]),
+        Mount(
+            "/ui/assets",
+            app=StaticFiles(directory=UI_DIST / "assets", check_dir=False),
+            name="ui-assets",
+        ),
+        Route("/ui", ui_root, methods=["GET"]),
+        Route("/ui/{path:path}", ui_spa, methods=["GET"]),
         Mount("/", app=auth_app),
     ]
 
