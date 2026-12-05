@@ -10,6 +10,8 @@ export function ToastBanner({ message }: { message: string | null }) {
         boxShadow: "var(--elevation-3)",
         borderRadius: "var(--r-md)",
       }}
+      role="status"
+      aria-live="polite"
       className="fixed right-5 bottom-5 z-50 flex items-center gap-2 border px-3.5 py-2 text-xs font-medium"
     >
       <span

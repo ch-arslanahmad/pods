@@ -1,6 +1,7 @@
 import { useState } from "react"
 import {
   ExternalLink,
+  LoaderCircle,
   Play,
   RotateCcw,
   Square,
@@ -16,14 +17,22 @@ import { formatTimestamp } from "@/lib/pods"
 export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
   const { connections, tunnel, runTunnelAction } = workspace
   const [busy, setBusy] = useState<string | null>(null)
+  const [actionErrors, setActionErrors] = useState<Record<string, string>>({})
 
   const act = async (
     provider: string,
     action: "start" | "stop" | "restart"
   ) => {
     setBusy(`${provider}:${action}`)
+    setActionErrors((current) => ({ ...current, [provider]: "" }))
     try {
-      await runTunnelAction(action, provider)
+      const result = await runTunnelAction(action, provider)
+      if (!result.ok) {
+        setActionErrors((current) => ({
+          ...current,
+          [provider]: result.error ?? `${provider} ${action} failed`,
+        }))
+      }
     } finally {
       setBusy(null)
     }
@@ -161,75 +170,129 @@ export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
               <Unplug className="size-5 text-text-muted" />
               <p className="text-xs font-medium text-text-default">No tunnel providers detected</p>
             </Card>
-          ) : tunnel.providers.map((provider) => (
-            <Card key={provider.provider} className="p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="ds-title text-sm text-text-default capitalize">
-                      {provider.provider}
-                    </span>
-                    <span
-                      className="size-1.5 rounded-full"
-                      style={{
-                        backgroundColor: provider.running
-                          ? "var(--state-success)"
-                          : "var(--text-disabled)",
-                      }}
-                    />
+          ) : tunnel.providers.map((provider) => {
+            const action = busy?.startsWith(`${provider.provider}:`)
+              ? busy.split(":")[1]
+              : null
+
+            return (
+              <Card key={provider.provider} className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="ds-title text-sm text-text-default capitalize">
+                        {provider.provider}
+                      </span>
+                      <span
+                        className="size-1.5 rounded-full"
+                        style={{
+                          backgroundColor: provider.running
+                            ? "var(--state-success)"
+                            : "var(--text-disabled)",
+                        }}
+                      />
+                    </div>
+                    <p className="mt-1 truncate text-[11px] text-text-muted">
+                      {provider.url ??
+                        (provider.installed
+                          ? "No active URL"
+                          : "Not installed")}
+                    </p>
                   </div>
-                  <p className="mt-1 truncate text-[11px] text-text-muted">
-                    {provider.url ?? (provider.installed ? "No active URL" : "Not installed")}
-                  </p>
+
+                  {provider.url && (
+                    <a
+                      href={provider.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Open ${provider.provider} URL`}
+                      className="shrink-0 text-text-muted transition-colors hover:text-action-primary"
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  )}
                 </div>
 
-                {provider.url && (
-                  <a
-                    href={provider.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`Open ${provider.provider} URL`}
-                    className="shrink-0 text-text-muted transition-colors hover:text-action-primary"
+                <div className="mt-3 flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    className="flex-1"
+                    disabled={
+                      busy !== null || !provider.installed || provider.running
+                    }
+                    onClick={() => void act(provider.provider, "start")}
                   >
-                    <ExternalLink className="size-3.5" />
-                  </a>
+                    {action === "start" ? (
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                    ) : (
+                      <Play className="size-3.5" />
+                    )}
+                    {action === "start"
+                      ? "Starting…"
+                      : provider.running
+                        ? "Running"
+                        : "Start"}
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    disabled={busy !== null || !provider.installed}
+                    onClick={() => void act(provider.provider, "restart")}
+                    aria-label={
+                      action === "restart"
+                        ? `Restarting ${provider.provider}`
+                        : `Restart ${provider.provider}`
+                    }
+                    title={action === "restart" ? "Restarting…" : "Restart"}
+                  >
+                    {action === "restart" ? (
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                    ) : (
+                      <RotateCcw className="size-3.5" />
+                    )}
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    disabled={busy !== null || !provider.running}
+                    onClick={() => void act(provider.provider, "stop")}
+                    aria-label={
+                      action === "stop"
+                        ? `Stopping ${provider.provider}`
+                        : `Stop ${provider.provider}`
+                    }
+                    title={action === "stop" ? "Stopping…" : "Stop"}
+                  >
+                    {action === "stop" ? (
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                    ) : (
+                      <Square className="size-3.5" />
+                    )}
+                  </Button>
+                </div>
+                {action && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="mt-2 text-[11px] text-text-muted"
+                  >
+                    {action === "start"
+                      ? "Starting"
+                      : action === "stop"
+                        ? "Stopping"
+                        : "Restarting"}{" "}
+                    {provider.provider}…
+                  </p>
                 )}
-              </div>
-
-              <div className="mt-3 flex gap-2">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  className="flex-1"
-                  disabled={busy !== null || !provider.installed || provider.running}
-                  onClick={() => void act(provider.provider, "start")}
-                >
-                  <Play className="size-3.5" />
-                  {provider.running ? "Running" : "Start"}
-                </Button>
-                <Button
-                  size="icon"
-                  variant="secondary"
-                  disabled={busy !== null || !provider.installed}
-                  onClick={() => void act(provider.provider, "restart")}
-                  aria-label={`Restart ${provider.provider}`}
-                  title="Restart"
-                >
-                  <RotateCcw className="size-3.5" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="secondary"
-                  disabled={busy !== null || !provider.running}
-                  onClick={() => void act(provider.provider, "stop")}
-                  aria-label={`Stop ${provider.provider}`}
-                  title="Stop"
-                >
-                  <Square className="size-3.5" />
-                </Button>
-              </div>
-            </Card>
-          ))}
+                {actionErrors[provider.provider] && (
+                  <p role="alert" className="mt-2 text-[11px] text-state-error">
+                    {actionErrors[provider.provider]}
+                  </p>
+                )}
+              </Card>
+            )
+          })}
 
         </aside>
       </div>
