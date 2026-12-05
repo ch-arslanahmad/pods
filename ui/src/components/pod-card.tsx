@@ -33,7 +33,6 @@ export function PodCard({
 }: PodCardProps) {
   return (
     <Card
-      onClick={onOpen}
       style={{
         borderColor: selected
           ? "var(--action-primary)"
@@ -73,30 +72,36 @@ export function PodCard({
           />
         </div>
 
-        <h3 className="ds-title text-base leading-snug text-text-default">
-          {pod.title}
-        </h3>
-        <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
-          {pod.content}
-        </p>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="flex w-full flex-col items-start gap-2.5 rounded-[7px] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary"
+        >
+          <h3 className="ds-title text-base leading-snug text-text-default">
+            {pod.title}
+          </h3>
+          <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
+            {pod.content}
+          </p>
 
-        {pod.tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-0.5">
-            {pod.tags.map((tag) => (
-              <Badge
-                key={tag}
-                style={{
-                  backgroundColor: "var(--surface-raised)",
-                  color: "var(--text-muted)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <Tag className="size-2.5" />
-                <span>{tag}</span>
-              </Badge>
-            ))}
-          </div>
-        )}
+          {pod.tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {pod.tags.map((tag) => (
+                <Badge
+                  key={tag}
+                  style={{
+                    backgroundColor: "var(--surface-raised)",
+                    color: "var(--text-muted)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <Tag className="size-2.5" />
+                  <span>{tag}</span>
+                </Badge>
+              ))}
+            </div>
+          )}
+        </button>
       </div>
 
       <div

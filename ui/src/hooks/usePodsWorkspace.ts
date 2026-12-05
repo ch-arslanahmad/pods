@@ -208,7 +208,11 @@ export function usePodsWorkspace() {
 
   const refreshLibrary = useCallback(async () => {
     try {
-      const result = await api.listPods({ size: 1000 })
+      const result = await api.listPods({
+        size: 1000,
+        sort_by: "updated_at",
+        sort_order: "desc",
+      })
       setLibraryPods(
         result.items.map((pod) => podFromApi(pod, pinnedIdsRef.current))
       )

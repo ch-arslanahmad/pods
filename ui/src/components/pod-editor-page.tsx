@@ -119,12 +119,13 @@ export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
           </Button>
           <Button
             variant="primary"
-            size="icon"
+            size="sm"
             onClick={savePod}
+            disabled={!hasUnsavedChanges}
             title="Save"
-            aria-label="Save"
           >
             <Save className="size-4" />
+            <span>Save</span>
           </Button>
           <Button
             variant="destructive"

@@ -4,7 +4,6 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Pager } from "@/components/pager"
-import { PROJECT_DESCRIPTION_PLACEHOLDER } from "@/lib/constants"
 import type { Pod } from "@/lib/types"
 
 interface ProjectsPageProps {
@@ -87,33 +86,28 @@ export function ProjectsPage({
             const count = pods.filter((pod) => pod.project === project).length
 
             return (
-              <Card
-                key={project}
-                onClick={() => onDrillProject(project)}
-                className="flex cursor-pointer flex-col gap-3 p-5 hover:border-[var(--action-primary)]"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Folder className="size-4 text-action-primary" />
-                      <span className="ds-title text-base leading-snug text-text-default">
-                        {project}
-                      </span>
-                    </div>
-                    <Badge
-                      style={{
-                        backgroundColor: "var(--surface-raised)",
-                        color: "var(--text-default)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                    >
-                      {count} pods
-                    </Badge>
-                  </div>
-                  <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
-                    {PROJECT_DESCRIPTION_PLACEHOLDER}
-                  </p>
-                </div>
+              <Card key={project} className="p-0 transition-colors hover:border-[var(--action-primary)]">
+                <button
+                  type="button"
+                  onClick={() => onDrillProject(project)}
+                  className="flex w-full items-center justify-between gap-3 rounded-[12px] p-5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Folder className="size-4 shrink-0 text-action-primary" />
+                    <span className="ds-title truncate text-base leading-snug text-text-default">
+                      {project}
+                    </span>
+                  </span>
+                  <Badge
+                    style={{
+                      backgroundColor: "var(--surface-raised)",
+                      color: "var(--text-default)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    {count} pods
+                  </Badge>
+                </button>
               </Card>
             )
           })}
