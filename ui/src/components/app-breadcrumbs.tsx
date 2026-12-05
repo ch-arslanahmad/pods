@@ -15,7 +15,6 @@ const STATIC_PAGES: Record<string, string> = {
   "/projects": "Projects",
   "/connections": "Integrations",
   "/tunnel": "Integrations",
-  "/showcase": "Showcase",
 }
 
 export function AppBreadcrumbs({ workspace }: { workspace: PodsWorkspace }) {
