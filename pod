@@ -3,6 +3,7 @@
 # Click uses decorators to define commands, handles argument parsing,
 # type validation, and generates --help text automatically.
 
+import json
 import os
 import signal
 import subprocess
@@ -96,6 +97,34 @@ tunnel.register(cli)
 auth_cli.register(cli)
 
 
+def _emit_json(data) -> None:
+    click.echo(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _prompt_required(label: str) -> str:
+    value = click.prompt(label, type=str).strip()
+    if not value:
+        raise click.ClickException(f"{label} is required.")
+    return value
+
+
+def _prompt_optional(label: str, default: str | None = None) -> str | None:
+    value = click.prompt(label, default=default or "", show_default=bool(default), type=str)
+    value = value.strip()
+    return value or None
+
+
+def _print_pod(pod: dict) -> None:
+    click.echo(f"id: {pod['id']}")
+    click.echo(f"name: {pod['pod_name']}")
+    click.echo(f"category: {pod['category']}")
+    click.echo(f"project: {pod.get('project') or ''}")
+    click.echo(f"created_at: {pod.get('created_at') or ''}")
+    click.echo(f"updated_at: {pod.get('updated_at') or ''}")
+    click.echo("content:")
+    click.echo(pod.get("content") or "")
+
+
 @cli.command()
 @click.option(
     "--path",
@@ -144,6 +173,140 @@ def migrate() -> None:
     except Exception as e:
         click.echo(f"Migration failed: {e}")
         raise SystemExit(1)
+
+
+@cli.command()
+@click.argument("query", required=False)
+@click.option("--category", help="Filter by category.")
+@click.option("--project", help="Filter by project.")
+@click.option("--created-after", help="Include pods created on/after YYYY-MM-DD.")
+@click.option("--created-before", help="Include pods created on/before YYYY-MM-DD.")
+@click.option("--limit", default=50, show_default=True, type=click.IntRange(1), help="Max results.")
+@click.option("--offset", default=0, show_default=True, type=click.IntRange(0), help="Result offset.")
+@click.option("--sort-by", type=click.Choice(["created_at", "updated_at", "pod_name"]), default="created_at", show_default=True)
+@click.option("--sort-order", type=click.Choice(["asc", "desc"]), default="desc", show_default=True)
+@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
+def find(query, category, project, created_after, created_before, limit, offset, sort_by, sort_order, as_json):
+    """Find pods by text and filters."""
+    pods = db.find_pods(
+        query=query,
+        category=category,
+        project=project,
+        created_after=created_after,
+        created_before=created_before,
+        limit=limit,
+        offset=offset,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
+    if as_json:
+        _emit_json(pods)
+        return
+    if not pods:
+        click.echo("No pods found.")
+        return
+    for pod in pods:
+        project_value = pod.get("project") or "-"
+        click.echo(f"[{pod['id']}] {pod['pod_name']} ({pod['category']}, {project_value})")
+
+
+@cli.command()
+@click.option("--name", "pod_name", help="Pod name/title.")
+@click.option("--category", help="Category.")
+@click.option("--project", help="Project name.")
+@click.option("--content", help="Pod content.")
+@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
+def add(pod_name, category, project, content, as_json):
+    """Create a pod (prompts for missing required fields)."""
+    if pod_name is None:
+        pod_name = _prompt_required("Name")
+    if category is None:
+        category = _prompt_required("Category")
+    if content is None:
+        content = _prompt_required("Content")
+    if project is None and sys.stdin.isatty() and not as_json:
+        project = _prompt_optional("Project (optional)")
+    pod_id = db.create_pod(pod_name=pod_name, content=content, project=project, category=category)
+    pod = db.get_pod(pod_id)
+    if as_json:
+        _emit_json(pod)
+        return
+    click.echo(f"Created pod {pod_id}.")
+
+
+@cli.command("get")
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
+def get_pod_cmd(pod_id, as_json):
+    """Show one pod by ID."""
+    pod = db.get_pod(pod_id)
+    if pod is None:
+        raise click.ClickException(f"Pod {pod_id} not found.")
+    if as_json:
+        _emit_json(pod)
+        return
+    _print_pod(pod)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--name", "pod_name", help="New name/title.")
+@click.option("--category", help="New category.")
+@click.option("--project", help="New project.")
+@click.option("--content", help="New content.")
+@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
+def update(pod_id, pod_name, category, project, content, as_json):
+    """Update a pod by ID."""
+    existing = db.get_pod(pod_id)
+    if existing is None:
+        raise click.ClickException(f"Pod {pod_id} not found.")
+
+    if pod_name is None and category is None and project is None and content is None:
+        if not sys.stdin.isatty() or as_json:
+            raise click.ClickException("No fields to update. Pass --name/--category/--project/--content.")
+        pod_name = _prompt_optional("Name", existing["pod_name"])
+        category = _prompt_optional("Category", existing["category"])
+        project = _prompt_optional("Project", existing.get("project"))
+        content = _prompt_optional("Content", existing.get("content"))
+
+    updated = db.update_pod(
+        pod_id=pod_id,
+        pod_name=pod_name,
+        content=content,
+        project=project,
+        category=category,
+    )
+    if updated is None:
+        raise click.ClickException("No fields to update.")
+    if as_json:
+        _emit_json(updated)
+        return
+    click.echo(f"Updated pod {pod_id}.")
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--yes", is_flag=True, help="Delete without confirmation.")
+@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
+def delete(pod_id, yes, as_json):
+    """Delete a pod by ID."""
+    pod = db.get_pod(pod_id)
+    if pod is None:
+        raise click.ClickException(f"Pod {pod_id} not found.")
+    if not yes:
+        if not sys.stdin.isatty():
+            raise click.ClickException("Confirmation required. Re-run with --yes.")
+        confirmed = click.confirm(f"Delete pod {pod_id} '{pod['pod_name']}'?", default=False)
+        if not confirmed:
+            click.echo("Cancelled.")
+            return
+    deleted = db.delete_pod(pod_id)
+    if not deleted:
+        raise click.ClickException(f"Pod {pod_id} not found.")
+    if as_json:
+        _emit_json({"deleted": True, "id": pod_id})
+        return
+    click.echo(f"Deleted pod {pod_id}.")
 
 
 @cli.command()
