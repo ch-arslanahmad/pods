@@ -87,7 +87,7 @@
   --border-subtle: rgba(14, 23, 36, 0.12);
   --border-strong: rgba(14, 23, 36, 0.22);
 
-  --action-primary: #1B5488;
+  --action-primary: #367AB5;
   --action-primary-ink: #FFFFFF;
   --primary-hi: #4d7aa2;
   --primary-lo: #194d7c;
@@ -130,6 +130,7 @@
   --elevation-3: 0 8px 24px rgba(0, 0, 0, 0.08);
 
   --radius: 7px;
+  --scrollbar-thumb: color-mix(in srgb, var(--text-muted) 70%, var(--surface-raised));
 }
 
 [data-palette="nd"] {
@@ -143,7 +144,7 @@
   --border-subtle: rgba(226, 233, 240, 0.14);
   --border-strong: rgba(226, 233, 240, 0.26);
 
-  --action-primary: #4A93D1;
+  --action-primary: #367AB5;
   --action-primary-ink: #0C1017;
   --primary-hi: #72a9d9;
   --primary-lo: #4383bb;
@@ -184,6 +185,7 @@
   --elevation-1: 0 2px 0 rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --elevation-2: 0 3px 0 rgba(0, 0, 0, 0.50), 0 12px 20px -14px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.05);
   --elevation-3: 0 8px 24px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --scrollbar-thumb: color-mix(in srgb, var(--text-muted) 85%, var(--surface-raised));
 }
 
 :root {
@@ -229,8 +231,54 @@
 }
 
 @layer base {
+  html,
+  body,
+  #root,
   * {
     @apply border-border;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--surface-raised) !important;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  #root::-webkit-scrollbar,
+  *::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  html::-webkit-scrollbar-track,
+  body::-webkit-scrollbar-track,
+  #root::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-track {
+    background: var(--surface-raised) !important;
+    border-radius: 999px;
+  }
+
+  html::-webkit-scrollbar-thumb,
+  body::-webkit-scrollbar-thumb,
+  #root::-webkit-scrollbar-thumb,
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb) !important;
+    border: 3px solid var(--surface-raised);
+    border-radius: 999px;
+    background-clip: padding-box;
+    transition: background-color 150ms ease;
+  }
+
+  html::-webkit-scrollbar-thumb:hover,
+  body::-webkit-scrollbar-thumb:hover,
+  #root::-webkit-scrollbar-thumb:hover,
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted) !important;
+  }
+
+  html::-webkit-scrollbar-corner,
+  body::-webkit-scrollbar-corner,
+  #root::-webkit-scrollbar-corner,
+  *::-webkit-scrollbar-corner {
+    background: var(--surface-raised);
   }
 
   html {
