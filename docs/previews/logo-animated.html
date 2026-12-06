@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pods 3D box preview</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; background: #f4f6f8; color: #0e1724; font: 16px/1.5 system-ui, sans-serif; }
+    main { text-align: center; padding: 24px; }
+    p { margin: 0; color: #506584; }
+
+    .stage {
+      --s: min(44vw, 220px);
+      position: relative;
+      width: min(78vw, 440px);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      perspective: 1400px;
+      touch-action: none;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .stage.dragging { cursor: grabbing; }
+
+    /* Isometric base orientation, same as the reference mark.
+       The angles are set by JavaScript each frame so animation and dragging
+       share one pose and the box resumes exactly where it stopped. */
+    .cube {
+      position: relative;
+      width: var(--s);
+      height: var(--s);
+      transform-style: preserve-3d;
+      transform: rotateX(-35.26deg) rotateY(-45deg);
+    }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      border: 1px solid #0e1724;
+      backface-visibility: hidden;
+    }
+    .face svg { display: block; width: 100%; height: 100%; }
+    .front  { transform: translateZ(calc(var(--s) / 2));                background: #1b5488; }
+    .back   { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)); background: #1b5488; }
+    .right  { transform: rotateY(90deg) translateZ(calc(var(--s) / 2));  background: #506584; }
+    .left   { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)); background: #506584; }
+    .top    { transform: rotateX(90deg) translateZ(calc(var(--s) / 2));  background: #e5ebf2; }
+    .bottom { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); background: #506584; }
+
+    /* Lighting: a shading overlay per face, faked with gradients so the 3D transforms are untouched. */
+    .face::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .cube.lit .face::after { opacity: 1; }
+    .cube.lit .top::after {
+      background: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.05) 70%);
+    }
+    .cube.lit .front::after { background: linear-gradient(160deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.12)); }
+    .cube.lit .right::after { background: linear-gradient(200deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.35)); }
+    .cube.lit .left::after,
+    .cube.lit .back::after,
+    .cube.lit .bottom::after { background: rgba(0, 0, 0, 0.3); }
+
+    fieldset { margin: 22px auto 0; padding: 12px 16px; max-width: 390px; border: 1px solid #c9d5e3; border-radius: 10px; text-align: left; }
+    legend { padding: 0 6px; color: #506584; }
+    label { display: inline-flex; gap: 6px; align-items: center; margin: 5px 10px 5px 0; }
+    select { margin-left: 8px; padding: 5px; }
+
+    @media (hover: none) {
+      .stage::after { content: "Drag to rotate"; position: absolute; left: 0; right: 0; bottom: -28px; text-align: center; color: #506584; font-size: 13px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="stage" role="img" aria-label="A three-dimensional Pods box. Drag to rotate.">
+      <div class="cube">
+        <div class="face front">
+          <svg viewBox="30 30 140 140" aria-hidden="true">
+            <g fill="none" stroke="#0e1724" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M70 70 130 80 100 130 70 70"/>
+            </g>
+            <g fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M70 70 130 80 100 130 70 70"/>
+            </g>
+            <g fill="#fff" stroke="#0e1724" stroke-width="2">
+              <circle cx="70" cy="70" r="16"/>
+              <circle cx="130" cy="80" r="16"/>
+              <rect x="89" y="119" width="22" height="22"/>
+            </g>
+          </svg>
+        </div>
+        <div class="face back"></div>
+        <div class="face right"></div>
+        <div class="face left"></div>
+        <div class="face top"></div>
+        <div class="face bottom"></div>
+      </div>
+    </div>
+    <p>Animated Pods box mark</p>
+    <fieldset>
+      <legend>Animation</legend>
+      <label><input type="radio" name="animation" value="orbit" checked> 3D rock</label>
+      <label><input type="radio" name="animation" value="spin"> Full turn</label>
+      <label><input type="radio" name="animation" value="flip"> Bottom to top</label>
+      <br>
+      <label><input type="checkbox" id="lighting"> Lighting</label>
+      <label><input type="checkbox" id="pause"> Pause</label>
+      <label for="speed">Speed
+        <select id="speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select>
+      </label>
+    </fieldset>
+  </main>
+  <script>
+    const stage = document.querySelector('.stage');
+    const cube = document.querySelector('.cube');
+    const modes = document.querySelectorAll('input[name="animation"]');
+    const speed = document.querySelector('#speed');
+    const pause = document.querySelector('#pause');
+    const lighting = document.querySelector('#lighting');
+
+    const BASE_X = -35.26;
+    const BASE_Y = -45;
+    const CYCLE_MS = 8000;   // one rock or one full turn at Normal speed
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let mode = 'orbit';
+    let phase = 0;                 // animation progress in cycles; only moves while playing
+    let offset = { x: 0, y: 0 };   // rotation from dragging, kept after release
+    let drag = null;
+    let lastFrame = null;
+
+    function animationAngles(p) {
+      if (mode === 'spin') return { x: 0, y: 360 * p };
+      if (mode === 'flip') return { x: 360 * p, y: 0 };
+      return { x: 0, y: -10 * Math.cos(2 * Math.PI * p) };  // orbit: gentle rock
+    }
+
+    function frame(now) {
+      if (lastFrame === null) lastFrame = now;
+      const dt = now - lastFrame;
+      lastFrame = now;
+
+      if (!drag && !pause.checked && !reducedMotion) {
+        phase += (dt / CYCLE_MS) * Number(speed.value);
+      }
+
+      const anim = animationAngles(phase);
+      const x = BASE_X + anim.x + offset.x;
+      const y = BASE_Y + anim.y + offset.y;
+      cube.style.transform = `rotateX(${x}deg) rotateY(${y}deg)`;
+
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    modes.forEach((input) => input.addEventListener('change', () => {
+      mode = document.querySelector('input[name="animation"]:checked').value;
+      phase = 0;
+      offset = { x: 0, y: 0 };
+    }));
+
+    lighting.addEventListener('change', () => cube.classList.toggle('lit', lighting.checked));
+    cube.classList.toggle('lit', lighting.checked);
+
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+    stage.addEventListener('pointerdown', (event) => {
+      drag = { startX: event.clientX, startY: event.clientY, startOffsetX: offset.x, startOffsetY: offset.y };
+      stage.classList.add('dragging');
+      stage.setPointerCapture(event.pointerId);
+    });
+
+    stage.addEventListener('pointermove', (event) => {
+      if (!drag) return;
+      offset.y = drag.startOffsetY + (event.clientX - drag.startX) * 0.5;
+      offset.x = clamp(drag.startOffsetX - (event.clientY - drag.startY) * 0.5, -60, 60);
+    });
+
+    function stopDrag() {
+      if (!drag) return;
+      drag = null;
+      stage.classList.remove('dragging');
+    }
+
+    stage.addEventListener('pointerup', stopDrag);
+    stage.addEventListener('pointercancel', stopDrag);
+  </script>
+</body>
+</html>
