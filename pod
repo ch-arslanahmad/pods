@@ -22,7 +22,7 @@ import click
 
 import db.db_operations as db
 import tunnel
-from auth import cli as auth_cli
+from auth import cli as auth_cli, storage
 
 __version__ = "0.0.7"
 
@@ -454,6 +454,28 @@ def status():
         _row("OAuth", "pods-native (OAuth 2.1), tunnel-level off", "yellow")
     else:
         _row("Tunnel", "not running", "red")
+
+    _section("Connectors")
+    try:
+        clients = storage.get_oauth_status()
+    except DatabaseError:
+        _row("Clients", "no schema yet — run 'pod migrate'", "yellow")
+        clients = []
+    if clients:
+        width = max(len(c["client_name"]) for c in clients) + 2
+        for client in clients:
+            if client["connected"]:
+                value = f"connected · expires {client['expires_at'][:10]}"
+                color = "green"
+            else:
+                value = "not connected"
+                color = "yellow"
+            click.echo(
+                f"  {click.style(f'{client['client_name']:<{width}}', fg='bright_black')}"
+                f"{click.style(value, fg=color)}"
+            )
+    elif clients == []:
+        _row("Clients", "none registered", "yellow")
 
 
 @cli.command()

@@ -115,6 +115,22 @@ def test_status_reports_pod_count(runner):
     assert re.search(r"Pods\s+2", result.stdout)
 
 
+def test_status_lists_connectors(runner):
+    _seed_oauth_state()  # claude gets a live token; chatgpt/gemini do not
+    result = invoke(runner, ["status"])
+    assert "Connectors" in result.stdout
+    assert "Claude Web" in result.stdout
+    assert "connected · expires " in result.stdout
+    assert "not connected" in result.stdout
+
+
+def test_status_connectors_survive_missing_schema(runner, tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "empty.db")
+    result = invoke(runner, ["status"])
+    assert "Connectors" in result.stdout
+    assert result.exit_code == 0
+
+
 def test_status_pod_count_survives_missing_schema(runner, tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_PATH", tmp_path / "empty.db")
     result = invoke(runner, ["status"])
