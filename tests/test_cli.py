@@ -169,6 +169,21 @@ def test_version(runner):
     assert "pod, version" in result.output
 
 
+def test_help_groups_commands_into_sections(runner):
+    result = invoke(runner, ["--help"])
+    for section in ("Data:", "Database:", "Remote access:", "Checks:"):
+        assert section in result.output
+    # grouping must not silently drop any command
+    for cmd in (
+        "add", "find", "get", "update", "delete",
+        "migrate", "backup", "restore",
+        "server", "tunnel", "oauth",
+        "status", "doctor", "completion",
+    ):
+        assert cmd in result.output
+    assert "\x1b[" not in result.output  # styled on a tty, plain when piped
+
+
 # --- OAuth CLI --------------------------------------------------------------
 
 

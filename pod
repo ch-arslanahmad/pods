@@ -104,7 +104,39 @@ def _section(title: str, subtitle: str | None = None) -> None:
     click.echo(click.style("  " + "─" * 40, fg="bright_black"))
 
 
-@click.group()
+# Command tiers for --help: 15 verbs in one flat list reads as noise, so the
+# help output names the layers instead of renaming or regrouping commands.
+_HELP_SECTIONS = [
+    ("Data", "add find get update delete"),
+    ("Database", "migrate backup restore"),
+    ("Remote access", "server tunnel oauth"),
+    ("Checks", "status doctor"),
+    ("Setup", "completion"),
+]
+
+
+class _PodGroup(click.Group):
+    def format_commands(self, ctx, formatter):
+        listed = {name for _, names in _HELP_SECTIONS for name in names.split()}
+        # anything added later must not silently vanish from --help
+        extra = [
+            name
+            for name in self.list_commands(ctx)
+            if name not in listed and not (self.get_command(ctx, name) or click.Command("")).hidden
+        ]
+        sections = _HELP_SECTIONS + ([("Other", " ".join(extra))] if extra else [])
+        for title, names in sections:
+            rows = []
+            for name in names.split():
+                cmd = self.get_command(ctx, name)
+                if cmd is not None and not cmd.hidden:
+                    rows.append((name, cmd.get_short_help_str()))
+            if rows:
+                with formatter.section(click.style(title, bold=True)):
+                    formatter.write_dl(rows)
+
+
+@click.group(cls=_PodGroup)
 @click.version_option(__version__, prog_name="pod")
 def cli():
     """A CLI tool for managing LLM memory server, PODs"""
