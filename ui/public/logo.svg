@@ -1,12 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-labelledby="title">
   <title id="title">Pods</title>
-  <g fill="none" stroke="#506584" stroke-width="3.5" stroke-linejoin="round">
-    <path d="M100 12 176 56v88l-76 44-76-44V56z"/>
-  </g>
-  <g fill="#506584">
-    <circle cx="100" cy="12" r="8"/><circle cx="176" cy="56" r="8"/><circle cx="176" cy="144" r="8"/>
-    <circle cx="100" cy="188" r="8"/><circle cx="24" cy="144" r="8"/><circle cx="24" cy="56" r="8"/>
-  </g>
   <g transform="translate(100 100) scale(.72) translate(-100 -110)" stroke="#0E1724" stroke-width="1" stroke-linejoin="round">
     <polygon points="30,70 100,110 100,190 30,150" fill="#1B5488"/>
     <polygon points="100,110 170,70 170,150 100,190" fill="#506584"/>
