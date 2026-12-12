@@ -449,9 +449,8 @@ def status():
     url = tunnel.get_tunnel_url()
     if url:
         _row("Tunnel", url, "cyan")
-        # tunnel-level OAuth is intentionally off: pods runs its own
-        # OAuth 2.1 authorization server (ADR 0002)
-        _row("OAuth", "pods-native (OAuth 2.1), tunnel-level off", "yellow")
+        # pods runs its own OAuth 2.1 authorization server (ADR 0002)
+        _row("OAuth", "pods-native (OAuth 2.1)", "yellow")
     else:
         _row("Tunnel", "not running", "red")
 
