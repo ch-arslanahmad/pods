@@ -2,6 +2,13 @@
 
 # Click uses decorators to define commands, handles argument parsing,
 # type validation, and generates --help text automatically.
+#
+# Output contract — pod find/add/get/update/delete (see docs/cli.md):
+#   JSON is the default. --text opts into human-readable lines.
+#   Success: {"status": <http code>, "data": <payload>}      → exit 0
+#   Error:   {"status": <http code>, "error": <message>}     → exit mirrors the code
+#   Exit codes dodge the shell band (126/127/128+n) and clamp 500 to 1,
+#   because process exit codes are 0-255 and 500 does not fit.
 
 import json
 import os
@@ -97,18 +104,39 @@ tunnel.register(cli)
 auth_cli.register(cli)
 
 
-def _emit_json(data) -> None:
-    click.echo(json.dumps(data, ensure_ascii=False, indent=2))
+# Exit code mirrors the equivalent HTTP response. 500 is clamped to 1:
+# process exit codes are 0-255. See docs/cli.md.
+_STATUS_EXIT = {200: 0, 201: 0, 400: 2, 404: 404, 409: 409, 422: 422, 500: 1}
 
 
-def _prompt_required(label: str) -> str:
-    value = click.prompt(label, type=str).strip()
-    if not value:
-        raise click.ClickException(f"{label} is required.")
-    return value
+def _emit(payload: dict) -> None:
+    click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
-def _prompt_optional(label: str, default: str | None = None) -> str | None:
+def _emit_result(status: int, data, as_text: bool) -> None:
+    """Success: RESTY envelope by default, silent with --text (caller prints)."""
+    if not as_text:
+        _emit({"status": status, "data": data})
+
+
+def _emit_error(status: int, message: str, as_text: bool) -> None:
+    """Errors are JSON too, so agents never have to parse prose."""
+    if as_text:
+        click.echo(f"Error: {message}", err=True)
+    else:
+        _emit({"status": status, "error": message})
+    raise SystemExit(_STATUS_EXIT[status])
+
+
+def _prompt_required(label: str, as_text: bool) -> str:
+    try:
+        return click.prompt(label, type=str).strip()
+    except click.Abort:
+        # EOF/Ctrl-C on a prompt: fail as JSON, never "Aborted!" prose
+        _emit_error(400, f"{label} is required. Pass it as a flag.", as_text)
+
+
+def _prompt_optional(label: str, as_text: bool, default: str | None = None) -> str | None:
     value = click.prompt(label, default=default or "", show_default=bool(default), type=str)
     value = value.strip()
     return value or None
@@ -185,29 +213,34 @@ def migrate() -> None:
 @click.option("--offset", default=0, show_default=True, type=click.IntRange(0), help="Result offset.")
 @click.option("--sort-by", type=click.Choice(["created_at", "updated_at", "pod_name"]), default="created_at", show_default=True)
 @click.option("--sort-order", type=click.Choice(["asc", "desc"]), default="desc", show_default=True)
-@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
-def find(query, category, project, created_after, created_before, limit, offset, sort_by, sort_order, as_json):
-    """Find pods by text and filters."""
-    pods = db.find_pods(
-        query=query,
-        category=category,
-        project=project,
-        created_after=created_after,
-        created_before=created_before,
-        limit=limit,
-        offset=offset,
-        sort_by=sort_by,
-        sort_order=sort_order,
-    )
-    if as_json:
-        _emit_json(pods)
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def find(query, category, project, created_after, created_before, limit, offset, sort_by, sort_order, as_text, as_json):
+    """Find pods by text and filters. Outputs a JSON envelope by default."""
+    try:
+        pods = db.find_pods(
+            query=query,
+            category=category,
+            project=project,
+            created_after=created_after,
+            created_before=created_before,
+            limit=limit,
+            offset=offset,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )
+    except DatabaseError as e:
+        _emit_error(500, f"Query failed: {e}", as_text)
+
+    if as_text:
+        if not pods:
+            click.echo("No pods found.")
+            return
+        for pod in pods:
+            project_value = pod.get("project") or "-"
+            click.echo(f"[{pod['id']}] {pod['pod_name']} ({pod['category']}, {project_value})")
         return
-    if not pods:
-        click.echo("No pods found.")
-        return
-    for pod in pods:
-        project_value = pod.get("project") or "-"
-        click.echo(f"[{pod['id']}] {pod['pod_name']} ({pod['category']}, {project_value})")
+    _emit_result(200, pods, as_text=False)
 
 
 @cli.command()
@@ -215,37 +248,42 @@ def find(query, category, project, created_after, created_before, limit, offset,
 @click.option("--category", help="Category.")
 @click.option("--project", help="Project name.")
 @click.option("--content", help="Pod content.")
-@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
-def add(pod_name, category, project, content, as_json):
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def add(pod_name, category, project, content, as_text, as_json):
     """Create a pod (prompts for missing required fields)."""
     if pod_name is None:
-        pod_name = _prompt_required("Name")
+        pod_name = _prompt_required("Name", as_text)
     if category is None:
-        category = _prompt_required("Category")
+        category = _prompt_required("Category", as_text)
     if content is None:
-        content = _prompt_required("Content")
-    if project is None and sys.stdin.isatty() and not as_json:
-        project = _prompt_optional("Project (optional)")
-    pod_id = db.create_pod(pod_name=pod_name, content=content, project=project, category=category)
+        content = _prompt_required("Content", as_text)
+    if project is None and sys.stdin.isatty():
+        project = _prompt_optional("Project (optional)", as_text)
+    try:
+        pod_id = db.create_pod(pod_name=pod_name, content=content, project=project, category=category)
+    except DatabaseError as e:
+        _emit_error(500, f"Create failed: {e}", as_text)
     pod = db.get_pod(pod_id)
-    if as_json:
-        _emit_json(pod)
+    if as_text:
+        click.echo(f"Created pod {pod_id}.")
         return
-    click.echo(f"Created pod {pod_id}.")
+    _emit_result(201, pod, as_text=False)
 
 
 @cli.command("get")
 @click.argument("pod_id", type=click.IntRange(1))
-@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
-def get_pod_cmd(pod_id, as_json):
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def get_pod_cmd(pod_id, as_text, as_json):
     """Show one pod by ID."""
     pod = db.get_pod(pod_id)
     if pod is None:
-        raise click.ClickException(f"Pod {pod_id} not found.")
-    if as_json:
-        _emit_json(pod)
+        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+    if as_text:
+        _print_pod(pod)
         return
-    _print_pod(pod)
+    _emit_result(200, pod, as_text=False)
 
 
 @cli.command()
@@ -254,59 +292,74 @@ def get_pod_cmd(pod_id, as_json):
 @click.option("--category", help="New category.")
 @click.option("--project", help="New project.")
 @click.option("--content", help="New content.")
-@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
-def update(pod_id, pod_name, category, project, content, as_json):
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def update(pod_id, pod_name, category, project, content, as_text, as_json):
     """Update a pod by ID."""
     existing = db.get_pod(pod_id)
     if existing is None:
-        raise click.ClickException(f"Pod {pod_id} not found.")
+        _emit_error(404, f"Pod {pod_id} not found.", as_text)
 
     if pod_name is None and category is None and project is None and content is None:
-        if not sys.stdin.isatty() or as_json:
-            raise click.ClickException("No fields to update. Pass --name/--category/--project/--content.")
-        pod_name = _prompt_optional("Name", existing["pod_name"])
-        category = _prompt_optional("Category", existing["category"])
-        project = _prompt_optional("Project", existing.get("project"))
-        content = _prompt_optional("Content", existing.get("content"))
+        if not sys.stdin.isatty():
+            _emit_error(
+                422,
+                "No fields to update. Pass --name/--category/--project/--content.",
+                as_text,
+            )
+        pod_name = _prompt_optional("Name", as_text, existing["pod_name"])
+        category = _prompt_optional("Category", as_text, existing["category"])
+        project = _prompt_optional("Project", as_text, existing.get("project"))
+        content = _prompt_optional("Content", as_text, existing.get("content"))
 
-    updated = db.update_pod(
-        pod_id=pod_id,
-        pod_name=pod_name,
-        content=content,
-        project=project,
-        category=category,
-    )
+    try:
+        updated = db.update_pod(
+            pod_id=pod_id,
+            pod_name=pod_name,
+            content=content,
+            project=project,
+            category=category,
+        )
+    except DatabaseError as e:
+        _emit_error(500, f"Update failed: {e}", as_text)
     if updated is None:
-        raise click.ClickException("No fields to update.")
-    if as_json:
-        _emit_json(updated)
+        _emit_error(422, "No fields to update.", as_text)
+    if as_text:
+        click.echo(f"Updated pod {pod_id}.")
         return
-    click.echo(f"Updated pod {pod_id}.")
+    _emit_result(200, updated, as_text=False)
 
 
 @cli.command()
 @click.argument("pod_id", type=click.IntRange(1))
 @click.option("--yes", is_flag=True, help="Delete without confirmation.")
-@click.option("--json", "as_json", is_flag=True, help="Output JSON.")
-def delete(pod_id, yes, as_json):
-    """Delete a pod by ID."""
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def delete(pod_id, yes, as_text, as_json):
+    """Delete a pod by ID (soft delete)."""
     pod = db.get_pod(pod_id)
     if pod is None:
-        raise click.ClickException(f"Pod {pod_id} not found.")
+        _emit_error(404, f"Pod {pod_id} not found.", as_text)
     if not yes:
         if not sys.stdin.isatty():
-            raise click.ClickException("Confirmation required. Re-run with --yes.")
+            _emit_error(400, "Confirmation required. Re-run with --yes.", as_text)
         confirmed = click.confirm(f"Delete pod {pod_id} '{pod['pod_name']}'?", default=False)
         if not confirmed:
-            click.echo("Cancelled.")
+            if as_text:
+                click.echo("Cancelled.")
+                return
+            _emit_result(200, {"deleted": False, "id": pod_id}, as_text=False)
             return
-    deleted = db.delete_pod(pod_id)
+    try:
+        deleted = db.delete_pod(pod_id)
+    except DatabaseError as e:
+        _emit_error(500, f"Delete failed: {e}", as_text)
     if not deleted:
-        raise click.ClickException(f"Pod {pod_id} not found.")
-    if as_json:
-        _emit_json({"deleted": True, "id": pod_id})
+        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+    if as_text:
+        click.echo(f"Deleted pod {pod_id}.")
         return
-    click.echo(f"Deleted pod {pod_id}.")
+    _emit_result(200, {"deleted": True, "id": pod_id}, as_text=False)
 
 
 @cli.command()

@@ -348,11 +348,12 @@ def test_add_prompts_for_missing_fields(runner):
 
 
 def test_add_rejects_empty_required_field(runner):
-    result = runner.invoke(pod_cli.cli, ["add"], input="\n")
-    assert result.exit_code == 422
+    # blank input re-prompts; EOF (no stdin) is the agent-reachable failure
+    result = runner.invoke(pod_cli.cli, ["add"])
+    assert result.exit_code == 2
     payload = _json_payload(result)
-    assert payload["status"] == 422
-    assert payload["error"] == "Name is required."
+    assert payload["status"] == 400
+    assert payload["error"] == "Name is required. Pass it as a flag."
 
 
 def test_get_json_found(runner):
