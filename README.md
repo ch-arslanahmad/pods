@@ -3,6 +3,20 @@
 Cross-platform MCP memory server for AI agents.
 Organize knowledge by project, session, and category.
 
+## Setup
+
+Create a venv, install the pinned dependencies, and enable the git hooks:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt   # mcp is pinned <2.0.0
+git config core.hooksPath .githooks
+```
+
+The database is created and migrated automatically on first boot. The full runbook,
+including registering OpenCode, Codex, and Claude Desktop, lives in
+[`.claude/skills/pods-local-setup/SKILL.md`](.claude/skills/pods-local-setup/SKILL.md).
+
 ## MCP Tools
 
 | Tool                   | Description                                                  |

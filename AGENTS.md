@@ -48,14 +48,16 @@ MCP-native memory server for AI agents. Organize knowledge by project, session, 
 
 ## Setup
 
-Install dependencies and verify the server runs:
+Full fresh-clone runbook (venv, client registration, verification) lives in the
+[`pods-local-setup`](.claude/skills/pods-local-setup/SKILL.md) skill. Install dependencies and verify the server runs:
 
 ```bash
-pip install -r requirements.txt   # mcp is pinned <2.0.0
-python3 server.py --help
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt   # mcp is pinned <2.0.0
+.venv/bin/python server.py --help
 ```
 
-See [`docs/troubleshooting.md`](docs/troubleshooting.md) for install/dependency issues and [`docs/development.md`](docs/development.md) for running modes and tests.
+The database is created and migrated automatically on first boot. See [`docs/troubleshooting.md`](docs/troubleshooting.md) for install/dependency issues and [`docs/development.md`](docs/development.md) for running modes and tests.
 
 ## File Status
 
