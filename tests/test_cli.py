@@ -388,6 +388,37 @@ def test_add_rejects_empty_required_field(runner):
     assert payload["error"] == "Name is required. Pass it as a flag."
 
 
+def test_add_requires_category(runner):
+    result = runner.invoke(pod_cli.cli, ["add", "--name", "X"])
+    assert result.exit_code == 2
+    assert _json_payload(result) == {
+        "status": 400,
+        "error": "Category is required. Pass it as a flag.",
+    }
+
+
+def test_add_requires_content(runner):
+    result = runner.invoke(
+        pod_cli.cli, ["add", "--name", "X", "--category", "workspace"]
+    )
+    assert result.exit_code == 2
+    assert _json_payload(result) == {
+        "status": 400,
+        "error": "Content is required. Pass it as a flag.",
+    }
+
+
+def test_add_full_contract_stores_project(runner):
+    result = invoke(
+        runner,
+        ["add", "--name", "N", "--category", "c", "--content", "x", "--project", "p"],
+    )
+    payload = _json_payload(result)
+    assert payload["status"] == 201
+    assert payload["data"]["project"] == "p"
+    assert db_ops.get_pod(payload["data"]["id"])["project"] == "p"
+
+
 def test_get_json_found(runner):
     pod_id = _seed_pod(name="Alpha")
     result = invoke(runner, ["get", str(pod_id)])
