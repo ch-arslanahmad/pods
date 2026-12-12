@@ -115,6 +115,10 @@ agent case — the prompt fails immediately as
 `{"status": 400, "error": "Name is required. Pass it as a flag."}` with exit
 `2` instead of hanging or printing `Aborted!`.
 
+Only the name is required. `category`, `project`, and `content` are optional,
+so a pod can be captured with no project in one step; a description or project
+must never become a gate on creating a pod.
+
 ## Testing
 
 `tests/test_cli.py` pins the whole contract: envelopes, both output modes,
