@@ -1,0 +1,216 @@
+/* ==========================================================================
+   2. BASE — reset, document defaults, accessibility, the container.
+   No components, no page sections.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  /* No overflow rule here: an overflow value on the root can become a
+     clipping/scroll context and stop position:sticky from working. */
+}
+
+body {
+  min-height: 100vh;
+  background: var(--surface-page);
+  color: var(--text-default);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color var(--dur-3), color var(--dur-2);
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: inherit;
+  line-height: 1.1;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: var(--action-primary);
+  color: var(--text-on-accent);
+}
+
+/* Only show focus rings on keyboard nav — never on mouse click.
+   The same thin offset ring as the buttons, in the active palette. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--action-primary) 70%, var(--text-default));
+  outline-offset: 3px;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Scrollbars take their colour from the active palette, not the browser UI. */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+
+.scrollbar-thumb-transparent,
+.scrollbar-track-transparent {
+  scrollbar-color: transparent transparent;
+}
+
+.scrollbar-thumb-transparent::-webkit-scrollbar-thumb,
+.scrollbar-track-transparent::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+/* Accordion and hover-card triggers keep the shared keyboard ring; only
+   the mouse-click focus is suppressed. */
+[data-slot="accordion-trigger"]:focus:not(:focus-visible),
+[data-slot="hover-card-trigger"]:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Sticky header never covers a section heading when jumping by anchor. */
+:where(section[id], main[id]) {
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+
+/* ---------- container ---------------------------------------------------- */
+/* Padding, not width. Anchored to the left, not centred. */
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: 0;
+  padding-inline: var(--gutter);
+}
+
+/* ---------- small shared type -------------------------------------------- */
+.eyebrow {
+  font-family: var(--font-mono), monospace;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- skip link ---------------------------------------------------- */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: var(--z-skip);
+  padding: 10px 16px;
+  border-radius: var(--r-1);
+  background: var(--action-primary);
+  color: var(--text-on-accent);
+  font-size: 13px;
+  font-weight: 600;
+  transition: top var(--dur-1) var(--ease);
+}
+
+.skip-link:focus-visible {
+  top: 12px;
+}
+
+/* ---------- motion preference -------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

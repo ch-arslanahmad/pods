@@ -1,0 +1,1682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amber — buttons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================================
+   Amber Light palette. Every hue below comes from these six values.
+   ========================================================================== */
+:root {
+  --paper: #FAF4E6;
+  --card: #F0E5CE;
+  --ink: #1A0C06;
+  --muted: #7A4E28;
+
+  --amber: #E8900A;
+  --amber-hi: #F7AB22;
+  --amber-lo: #D9820A;
+  --amber-edge: #A8600A;
+
+  --sc: #2A5C3E;
+  
+  --red: #CC291B;
+  --red-hi: #E2412C;
+  --red-lo: #B01D10;
+  --red-edge: #7C1206;
+
+  --line: rgb(26 12 6 / 14%);
+  --line-2: rgb(26 12 6 / 22%);
+
+  --font: 'DM Sans', system-ui, sans-serif;
+  --mono: 'DM Mono', ui-monospace, monospace;
+  --serif: 'Fraunces', Georgia, serif;
+
+  --ease: cubic-bezier(0.22, 0.68, 0.28, 1);
+  --d: 150ms;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: clamp(26px, 4vw, 60px) clamp(16px, 4vw, 48px) 110px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* warm light falling from the top-left, plus grain */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+body::before {
+  background:
+    radial-gradient(900px 420px at 12% -8%, rgb(232 144 10 / 13%), transparent 65%),
+    radial-gradient(700px 500px at 100% 0%, rgb(245 200 66 / 10%), transparent 60%);
+}
+body::after {
+  opacity: 0.55;
+  background-image: radial-gradient(rgb(26 12 6 / 5%) 0.5px, transparent 0.5px);
+  background-size: 3px 3px;
+}
+body > * { position: relative; z-index: 1; }
+
+.wrap { max-width: 1140px; margin: 0 auto; }
+
+/* ---------- masthead ------------------------------------------------------ */
+.top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #975E07;
+  margin: 0;
+}
+
+h1 {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(31px, 3.6vw, 50px);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  margin: 12px 0 0;
+  max-width: 17ch;
+}
+
+h1 em { font-style: italic; color: #975E07; }
+
+.lede {
+  max-width: 56ch;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+/* ---------- skin switch --------------------------------------------------- */
+.skin {
+  display: inline-flex;
+  padding: 4px;
+  gap: 2px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 2px rgb(26 12 6 / 8%);
+}
+
+.skin button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font: 600 12px/1 var(--font);
+  color: var(--muted);
+  padding: 9px 15px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background var(--d), color var(--d), box-shadow var(--d);
+}
+
+/* The quiet, paper-white selected pill. Shared by every control row so the
+   chosen option moves when a different preset or accent is picked. */
+.skin button[aria-selected='true'],
+.skin button[aria-pressed='true'] {
+  background: #FFFBF0;
+  color: var(--ink);
+  box-shadow: 0 1px 0 rgb(26 12 6 / 14%), 0 4px 10px -6px rgb(26 12 6 / 30%);
+}
+.skin button:focus-visible,
+.accents button:focus-visible {
+  outline: 2px solid #8F4F05;
+  outline-offset: 2px;
+}
+
+.accents {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+.accents button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  color: var(--muted);
+  font: 500 10.5px/1 var(--mono);
+  cursor: pointer;
+  transition: border-color var(--d), color var(--d), box-shadow var(--d);
+}
+.accents button i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sw);
+  border: 1px solid rgb(26 12 6 / 18%);
+}
+.accents button:hover { border-color: var(--sc); }
+.accents button[aria-pressed='true'] {
+  border-color: var(--sc);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--sc) inset;
+}
+
+.ctrl {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.irow-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--muted) 70%, var(--paper));
+}
+
+.skin-note {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--muted) 70%, var(--paper));
+  margin: 8px 0 0;
+  text-align: right;
+}
+
+.rule { height: 1px; background: var(--line); border: 0; margin: 38px 0 0; }
+
+/* ---------- section chrome ------------------------------------------------ */
+section { margin-top: 58px; }
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+h2 {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin: 0;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+h2::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: var(--amber);
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+.head p { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(20px, 3vw, 34px);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 55%) inset, 0 18px 40px -34px rgb(26 12 6 / 45%);
+}
+
+/* ==========================================================================
+   BUTTONS
+   One set of variables drives every variant: --fill / --fill-h (hover) /
+   --edge (hard bottom lip) / --edge-c (lip colour) / --glow (soft cast) /
+   --inset (top light) / --fg. The flat skin zeroes --edge, --glow, --inset.
+   ========================================================================== */
+.btn {
+  --fill: transparent;
+  --fill-h: transparent;
+  --edge: 0px;
+  --edge-c: transparent;
+  --edge-c-h: transparent;
+  --glow: transparent;
+  --inset: transparent;
+  --fg: var(--ink);
+  --stroke: transparent;
+  --lift: 0px;
+  --lift-x: 0px;
+  --extra: 0 0 #0000;
+  --extra-h: 0 0 #0000;
+  --extra-a: 0 0 #0000;
+  --radius: 9px;
+
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate(var(--lift-x), var(--lift));
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 1px 0 var(--inset),
+    0 var(--edge) 0 var(--edge-c),
+    0 calc(var(--edge) + 7px) 16px -10px var(--glow),
+    var(--extra);
+  transition:
+    transform var(--d) var(--ease),
+    box-shadow var(--d) var(--ease),
+    background var(--d) var(--ease),
+    border-color var(--d) var(--ease),
+    color var(--d) var(--ease),
+    filter var(--d) var(--ease);
+}
+
+.btn svg { width: 16px; height: 16px; flex: none; }
+
+.btn:hover {
+  background: var(--fill-h);
+  box-shadow:
+    inset 0 1px 0 var(--inset),
+    0 var(--edge) 0 var(--edge-c),
+    0 calc(var(--edge) + 7px) 16px -10px var(--glow),
+    var(--extra-h);
+  --lift: -1px;
+  color: var(--fg-h, var(--fg));
+  border-color: var(--stroke-h, var(--stroke));
+}
+
+.btn:active {
+  --lift: 2px;
+  --edge: 1px;
+  box-shadow: inset 0 1px 0 var(--inset), 0 1px 0 var(--edge-c), var(--extra-a);
+  transition-duration: 60ms;
+}
+
+/* Every enabled button changes on click in every mode — even when the mode
+   has no movement and no shadow. This is the floor, not the full effect. */
+.btn:not(:disabled):active { filter: brightness(0.94); }
+
+/* Focus is a thin offset ring, not a halo. It follows the button's own
+   radius and leaves the fill and lip untouched. */
+.btn:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--amber) 70%, var(--ink));
+  outline-offset: 3px;
+}
+.btn-secondary:focus-visible,
+.btn-icon-secondary:focus-visible { outline-color: var(--sc); }
+
+/* -- primary: hammered amber ---------------------------------------------- */
+.btn-primary {
+  --fill: linear-gradient(180deg, var(--amber-hi) 0%, var(--amber) 52%, var(--amber-lo) 100%);
+  --fill-h: linear-gradient(180deg, #FBB733 0%, #EE9812 52%, #DE8709 100%);
+  --edge: 3px;
+  --edge-c: var(--amber-edge);
+  --edge-c-h: #8F4F05;
+  --glow: rgb(122 78 40 / 62%);
+  --inset: rgb(255 255 255 / 58%);
+  --fg: #2A1403;
+  --stroke: rgb(150 88 6 / 55%);
+  min-height: 46px;
+  padding: 0 21px;
+  font-weight: 700;
+}
+
+/* -- secondary: parchment key with a coloured rim ------------------------- */
+.btn-secondary {
+  --fill: linear-gradient(180deg, #FFFDF6 0%, #F7ECD5 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FBF2DE 100%);
+  --edge: 2px;
+  --edge-c: color-mix(in srgb, var(--sc) 26%, transparent);
+  --glow: color-mix(in srgb, var(--sc) 22%, transparent);
+  --inset: #fff;
+  --fg: var(--sc);
+  --stroke: var(--sc);
+  padding: 0 17px;
+  border-width: 1.5px;
+  font-weight: 700;
+}
+
+/* -- quiet: soft pill ------------------------------------------------------ */
+.btn-quiet {
+  --fill: linear-gradient(180deg, #FFFCF2 0%, #F6EAD3 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FBF1DC 100%);
+  --edge: 1px;
+  --edge-c: rgb(26 12 6 / 16%);
+  --glow: rgb(26 12 6 / 16%);
+  --inset: #fff;
+  --fg: #3B2109;
+  --stroke: rgb(26 12 6 / 13%);
+  --stroke-h: rgb(232 144 10 / 55%);
+  --fg-h: #975E07;
+  min-height: 39px;
+  padding: 0 15px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* -- ghost: text, arrow widens -------------------------------------------- */
+.btn-ghost {
+  --fg: var(--muted);
+  --fg-h: #975E07;
+  padding-inline: 18px;
+  gap: 6px;
+  --stroke: transparent;
+}
+.btn-ghost:active { --lift: 0px; }
+
+/* -- destructive: vermillion, same physics -------------------------------- */
+.btn-destructive {
+  --fill: linear-gradient(180deg, var(--red-hi) 0%, var(--red) 52%, var(--red-lo) 100%);
+  --fill-h: linear-gradient(180deg, #EC5440 0%, #D93323 52%, #BE2214 100%);
+  --edge: 3px;
+  --edge-c: var(--red-edge);
+  --edge-c-h: #6B0F05;
+  --glow: rgb(124 18 6 / 55%);
+  --inset: rgb(255 255 255 / 32%);
+  --fg: #FFF7F2;
+  --stroke: rgb(124 18 6 / 60%);
+  min-height: 46px;
+  padding: 0 21px;
+  font-weight: 700;
+}
+
+.btn-destructive-outline {
+  --fill: linear-gradient(180deg, #FFF8F2 0%, #F9E9E0 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FCF0E8 100%);
+  --edge: 2px;
+  --edge-c: rgb(192 38 26 / 28%);
+  --glow: rgb(192 38 26 / 20%);
+  --inset: #fff;
+  --fg: #A81E12;
+  --stroke: #C0261A;
+  --stroke-h: var(--red-edge);
+  padding: 0 17px;
+  border-width: 1.5px;
+  font-weight: 700;
+}
+
+.btn-destructive-ghost {
+  --fg: #B02114;
+  --fg-h: #8C1409;
+  padding-inline: 18px;
+  gap: 6px;
+  --stroke: transparent;
+}
+.btn-destructive-ghost:active { --lift: 0px; }
+
+/* Ghosts take no hover colour at all: no fill, no ink shift, no border tint.
+   Only the click changes ink. */
+.btn-ghost:hover,
+.btn-destructive-ghost:hover,
+.btn-icon-ghost:hover {
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--stroke, transparent);
+  box-shadow: none;
+}
+
+/* -- icon: 44 target, 18 glyph -------------------------------------------- */
+.btn-icon {
+  --fill: linear-gradient(180deg, #FFFCF3 0%, #F2E6CD 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FAF0DA 100%);
+  --edge: 2px;
+  --edge-c: rgb(26 12 6 / 18%);
+  --glow: rgb(26 12 6 / 22%);
+  --inset: #fff;
+  --fg: #5C3A1B;
+  --stroke: var(--line-2);
+  --stroke-h: rgb(232 144 10 / 55%);
+  --fg-h: #975E07;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+}
+.btn-icon svg { width: 18px; height: 18px; }
+
+.btn-icon-primary {
+  --fill: linear-gradient(180deg, var(--amber-hi) 0%, var(--amber) 52%, var(--amber-lo) 100%);
+  --fill-h: linear-gradient(180deg, #FBB733 0%, #EE9812 52%, #DE8709 100%);
+  --edge: 3px;
+  --edge-c: var(--amber-edge);
+  --edge-c-h: #8F4F05;
+  --glow: rgb(122 78 40 / 60%);
+  --inset: rgb(255 255 255 / 58%);
+  --fg: #2A1403;
+  --fg-h: #2A1403;
+  --stroke: rgb(150 88 6 / 55%);
+  --stroke-h: var(--amber-edge);
+}
+
+.btn-icon-secondary {
+  --fill: linear-gradient(180deg, #FFFDF6 0%, #F7ECD5 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FBF2DE 100%);
+  --edge: 2px;
+  --edge-c: color-mix(in srgb, var(--sc) 26%, transparent);
+  --glow: color-mix(in srgb, var(--sc) 20%, transparent);
+  --inset: #fff;
+  --fg: var(--sc);
+  --fg-h: var(--sc);
+  --stroke: var(--sc);
+  --stroke-h: var(--sc);
+  border-width: 1.5px;
+}
+
+.btn-icon-ghost {
+  --fill: transparent;
+  --fill-h: color-mix(in srgb, var(--amber) 14%, transparent);
+  --edge: 0px;
+  --edge-c: transparent;
+  --edge-c-h: transparent;
+  --glow: transparent;
+  --inset: transparent;
+  --fg: #5C3A1B;
+  --fg-h: var(--ink);
+  --stroke: transparent;
+}
+
+.btn-icon-destructive {
+  --fill: linear-gradient(180deg, #FFF6F2 0%, #F8E4DC 100%);
+  --fill-h: linear-gradient(180deg, var(--red-hi) 0%, var(--red) 52%, var(--red-lo) 100%);
+  --edge: 2px;
+  --edge-c: rgb(192 38 26 / 26%);
+  --edge-c-h: var(--red-edge);
+  --glow: rgb(192 38 26 / 18%);
+  --inset: #fff;
+  --fg: #A81E12;
+  --fg-h: #FFF7F2;
+  --stroke: rgb(192 38 26 / 40%);
+  --stroke-h: var(--red-edge);
+}
+
+/* -- sizes ---------------------------------------------------------------- */
+.btn-sm {
+  min-height: 33px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-radius: calc(var(--radius) - 2px);
+  --edge: 2px;
+}
+.btn-sm.btn-primary, .btn-sm.btn-destructive { min-height: 34px; padding: 0 14px; --edge: 2px; }
+.btn-sm.btn-quiet { min-height: 31px; padding: 0 12px; --edge: 1px; }
+.btn-sm svg { width: 14px; height: 14px; }
+
+.btn-lg {
+  min-height: 54px;
+  padding: 0 27px;
+  font-size: 15px;
+  border-radius: calc(var(--radius) + 3px);
+  --edge: 3px;
+}
+.btn-lg.btn-primary, .btn-lg.btn-destructive { min-height: 56px; padding: 0 29px; --edge: 4px; }
+.btn-lg svg { width: 18px; height: 18px; }
+
+.btn-icon.btn-sm { width: 33px; height: 33px; }
+.btn-icon.btn-lg { width: 54px; height: 54px; }
+
+/* -- keyboard hint inside a button --------------------------------------- */
+.kbd {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgb(26 12 6 / 12%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), inset 0 -1px 0 rgb(26 12 6 / 12%);
+  opacity: 0.85;
+}
+
+/* -- disabled / loading --------------------------------------------------- */
+.btn:disabled {
+  --lift: 0px;
+  --edge: 0px;
+  --glow: transparent;
+  --inset: rgb(255 255 255 / 20%);
+  opacity: 0.48;
+  cursor: not-allowed;
+  filter: saturate(0.7);
+  box-shadow: none;
+}
+.btn:disabled:hover {
+  background: var(--fill);
+  color: var(--fg);
+  border-color: var(--stroke);
+  --lift: 0px;
+  --lift-x: 0px;
+  box-shadow: none;
+}
+
+.btn[data-loading='true'] { cursor: progress; pointer-events: none; }
+.btn[data-loading='true'] .spin { animation: spin 720ms linear infinite; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* -- pinned previews ------------------------------------------------------ */
+.btn[data-preview~='hover'] {
+  background: var(--fill-h);
+  box-shadow:
+    inset 0 1px 0 var(--inset),
+    0 var(--edge) 0 var(--edge-c),
+    0 calc(var(--edge) + 7px) 16px -10px var(--glow),
+    var(--extra-h);
+  --lift: -1px;
+  color: var(--fg-h, var(--fg));
+  border-color: var(--stroke-h, var(--stroke));
+}
+.btn-ghost[data-preview~='active'],
+.btn-destructive-ghost[data-preview~='active'],
+.btn-icon-ghost[data-preview~='active'] { box-shadow: none; }
+.btn[data-preview~='active'] {
+  --lift: 2px;
+  --edge: 1px;
+  box-shadow: inset 0 1px 0 var(--inset), 0 1px 0 var(--edge-c), var(--extra-a);
+}
+.btn[data-preview~='focus'] {
+  outline: 1.5px solid color-mix(in srgb, var(--amber) 70%, var(--ink));
+  outline-offset: 3px;
+}
+.btn-secondary[data-preview~='focus'],
+.btn-icon-secondary[data-preview~='focus'] { outline-color: var(--sc); }
+.btn-destructive[data-preview~='focus'],
+.btn-destructive-outline[data-preview~='focus'],
+.btn-icon-destructive[data-preview~='focus'] {
+  outline-color: color-mix(in srgb, var(--red) 65%, var(--ink));
+}
+.btn[data-preview~='loading'] { cursor: progress; }
+
+/* ==========================================================================
+   VARIATION 2 — LETTERPRESS
+   Printed, not moulded. Flat fill, ink rule, hard offset shadow that
+   collapses diagonally on press. No gradients, no lip, no top light.
+   ========================================================================== */
+[data-var='2'] .btn {
+  --radius: 5px;
+  --edge: 0px;
+  --glow: transparent;
+  --inset: transparent;
+  --extra: 2px 2px 0 var(--ink);
+  --extra-h: 3px 3px 0 var(--ink);
+  --extra-a: 0 0 #0000;
+  border-width: 1.5px;
+}
+[data-var='2'] .btn:hover { --lift: -1px; --lift-x: -1px; }
+[data-var='2'] .btn:active { --lift: 2px; --lift-x: 2px; --edge: 0px; }
+[data-var='2'] .btn[data-preview~='hover'] { --lift: -1px; --lift-x: -1px; }
+[data-var='2'] .btn[data-preview~='active'] { --lift: 2px; --lift-x: 2px; }
+
+[data-var='2'] .btn-primary,
+[data-var='2'] .btn-icon-primary {
+  --fill: var(--amber);
+  --fill-h: #F09A15;
+  --stroke: var(--ink);
+  --stroke-h: var(--ink);
+  --fg: var(--ink);
+  --fg-h: var(--ink);
+  border-width: 1.5px;
+}
+
+[data-var='2'] .btn-destructive {
+  --fill: var(--red);
+  --fill-h: #D93A29;
+  --stroke: var(--ink);
+  --stroke-h: var(--ink);
+  --fg: #FFF7F2;
+  --fg-h: #FFF7F2;
+  --extra: 2px 2px 0 var(--red-edge);
+  --extra-h: 3px 3px 0 var(--red-edge);
+}
+
+[data-var='2'] .btn-secondary,
+[data-var='2'] .btn-icon-secondary {
+  --fill: var(--paper);
+  --fill-h: #FFFCF3;
+  --stroke: var(--ink);
+  --stroke-h: var(--ink);
+  --fg: var(--sc);
+  --fg-h: var(--sc);
+  --extra: 2px 2px 0 var(--sc);
+  --extra-h: 3px 3px 0 var(--sc);
+}
+
+[data-var='2'] .btn-destructive-outline {
+  --fill: var(--paper);
+  --fill-h: #FFF7F2;
+  --stroke: var(--red-edge);
+  --stroke-h: var(--red-edge);
+  --fg: #A81E12;
+  --fg-h: #A81E12;
+  --extra: 2px 2px 0 rgb(192 38 26 / 40%);
+  --extra-h: 3px 3px 0 rgb(192 38 26 / 55%);
+}
+
+[data-var='2'] .btn-quiet {
+  --fill: var(--paper);
+  --fill-h: #FFFCF3;
+  --stroke: var(--ink);
+  --stroke-h: var(--ink);
+  --extra: 1px 1px 0 var(--ink);
+  --extra-h: 2px 2px 0 var(--ink);
+}
+
+[data-var='2'] .btn-icon {
+  --fill: var(--paper);
+  --fill-h: #FFFCF3;
+  --stroke: var(--ink);
+  --stroke-h: var(--ink);
+  --fg: #3B2109;
+  --fg-h: #3B2109;
+  --extra: 2px 2px 0 var(--ink);
+  --extra-h: 3px 3px 0 var(--ink);
+  --radius: 6px;
+}
+
+[data-var='2'] .btn-icon-destructive {
+  --fill: var(--paper);
+  --fill-h: var(--red);
+  --stroke: var(--red-edge);
+  --stroke-h: var(--red-edge);
+  --fg: #A81E12;
+  --fg-h: #FFF7F2;
+  --extra: 2px 2px 0 rgb(192 38 26 / 40%);
+  --extra-h: 2px 2px 0 var(--red-edge);
+}
+
+/* ghost keeps no box in every variation */
+[data-var='2'] .btn-ghost,
+[data-var='2'] .btn-destructive-ghost,
+[data-var='2'] .btn-icon-ghost {
+  --extra: 0 0 #0000;
+  --extra-h: 0 0 #0000;
+  border-width: 0;
+}
+
+/* ==========================================================================
+   VARIATION 3 — BLOOM
+   Soft and modern. No lip, no ink. One diffuse cast that widens on hover,
+   larger radius, a lit top edge only.
+   ========================================================================== */
+[data-var='3'] .btn {
+  --radius: 13px;
+  --edge: 0px;
+  --glow: transparent;
+  --inset: rgb(255 255 255 / 42%);
+  --extra: 0 6px 14px -6px rgb(122 78 40 / 38%), 0 2px 4px rgb(122 78 40 / 10%);
+  --extra-h: 0 13px 26px -9px rgb(122 78 40 / 46%), 0 3px 6px rgb(122 78 40 / 12%);
+  --extra-a: 0 1px 2px rgb(122 78 40 / 26%);
+  border-width: 1px;
+}
+[data-var='3'] .btn:hover { --lift: -2px; }
+[data-var='3'] .btn:active { --lift: 0px; --edge: 0px; }
+[data-var='3'] .btn[data-preview~='hover'] { --lift: -2px; }
+[data-var='3'] .btn[data-preview~='active'] { --lift: 0px; --edge: 0px; }
+
+[data-var='3'] .btn-primary {
+  --fill: radial-gradient(130% 150% at 30% -10%, #FBB733 0%, #E8900A 58%, #DE8808 100%);
+  --fill-h: radial-gradient(130% 150% at 30% -10%, #FEC24A 0%, #F09A15 58%, #E68C09 100%);
+  --stroke: rgb(150 88 6 / 26%);
+  --stroke-h: rgb(150 88 6 / 34%);
+  --inset: rgb(255 255 255 / 52%);
+}
+
+[data-var='3'] .btn-destructive {
+  --fill: radial-gradient(130% 150% at 30% -10%, #EC5440 0%, #CC291B 58%, #BE2214 100%);
+  --fill-h: radial-gradient(130% 150% at 30% -10%, #F0654F 0%, #D93323 58%, #C82617 100%);
+  --stroke: rgb(124 18 6 / 30%);
+  --stroke-h: rgb(124 18 6 / 40%);
+  --inset: rgb(255 255 255 / 26%);
+}
+
+[data-var='3'] .btn-secondary,
+[data-var='3'] .btn-icon-secondary {
+  --fill: linear-gradient(180deg, #FFFFFF 0%, #FFF6E7 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FFFBF2 100%);
+  --stroke: color-mix(in srgb, var(--sc) 42%, transparent);
+  --stroke-h: color-mix(in srgb, var(--sc) 62%, transparent);
+  --fg: var(--sc);
+  --fg-h: var(--sc);
+  --inset: #fff;
+  --extra: 0 6px 16px -8px color-mix(in srgb, var(--sc) 34%, transparent), 0 1px 2px color-mix(in srgb, var(--sc) 12%, transparent);
+  --extra-h: 0 12px 24px -9px color-mix(in srgb, var(--sc) 42%, transparent), 0 2px 4px color-mix(in srgb, var(--sc) 14%, transparent);
+}
+
+[data-var='3'] .btn-destructive-outline {
+  --fill: linear-gradient(180deg, #FFFFFF 0%, #FFF1E6 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FFFBF7 100%);
+  --stroke: rgb(192 38 26 / 38%);
+  --stroke-h: rgb(192 38 26 / 58%);
+  --fg: #A81E12;
+  --fg-h: #8C1409;
+  --inset: #fff;
+  --extra: 0 6px 16px -8px rgb(192 38 26 / 30%), 0 1px 2px rgb(192 38 26 / 10%);
+  --extra-h: 0 12px 24px -9px rgb(192 38 26 / 38%), 0 2px 4px rgb(192 38 26 / 12%);
+}
+
+[data-var='3'] .btn-quiet {
+  --fill: linear-gradient(180deg, #FFFFFF 0%, #FFF6E7 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FFFBF2 100%);
+  --stroke: rgb(26 12 6 / 10%);
+  --stroke-h: rgb(26 12 6 / 18%);
+  --inset: #fff;
+  --extra: 0 4px 10px -6px rgb(122 78 40 / 30%);
+  --extra-h: 0 8px 18px -8px rgb(122 78 40 / 38%);
+  --radius: 999px;
+}
+
+[data-var='3'] .btn-icon {
+  --fill: linear-gradient(180deg, #FFFFFF 0%, #FFF6E7 100%);
+  --fill-h: linear-gradient(180deg, #FFFFFF 0%, #FFFBF2 100%);
+  --stroke: rgb(26 12 6 / 11%);
+  --stroke-h: rgb(232 144 10 / 45%);
+  --fg: #5C3A1B;
+  --fg-h: #975E07;
+  --inset: #fff;
+  --extra: 0 5px 12px -7px rgb(122 78 40 / 34%);
+  --extra-h: 0 10px 20px -9px rgb(122 78 40 / 42%);
+  --radius: 12px;
+}
+
+[data-var='3'] .btn-icon-destructive {
+  --fill: #FFF8F3;
+  --fill-h: var(--red);
+  --stroke: rgb(192 38 26 / 30%);
+  --stroke-h: var(--red-edge);
+  --fg: #A81E12;
+  --fg-h: #FFF7F2;
+  --inset: #fff;
+  --extra: 0 5px 12px -7px rgb(192 38 26 / 28%);
+  --extra-h: 0 10px 20px -9px rgb(192 38 26 / 40%);
+}
+
+[data-var='3'] .btn-ghost,
+[data-var='3'] .btn-destructive-ghost,
+[data-var='3'] .btn-icon-ghost {
+  --extra: 0 0 #0000;
+  --extra-h: 0 0 #0000;
+  --inset: transparent;
+}
+
+/* ==========================================================================
+   VARIATION 4 — FLAT
+   The original treatment: solid fills, hairline rules, no depth. Kept so
+   the difference is visible rather than argued about.
+   ========================================================================== */
+[data-var='4'] .btn {
+  --edge: 0px;
+  --glow: transparent;
+  --inset: transparent;
+  --extra: 0 0 #0000;
+  --extra-h: 0 0 #0000;
+  --lift: 0px;
+  --radius: 7px;
+  border-width: 1px;
+}
+[data-var='4'] .btn:hover,
+[data-var='4'] .btn[data-preview~='hover'] { --lift: 0px; }
+[data-var='4'] .btn:active,
+[data-var='4'] .btn[data-preview~='active'] { --lift: 0px; box-shadow: none; }
+
+[data-var='4'] .btn-primary,
+[data-var='4'] .btn-icon-primary {
+  --fill: var(--amber);
+  --fill-h: #F09A15;
+  --stroke: transparent;
+  --stroke-h: transparent;
+  --fg: var(--ink);
+  --fg-h: var(--ink);
+}
+
+[data-var='4'] .btn-destructive {
+  --fill: var(--red);
+  --fill-h: #D93A29;
+  --stroke: transparent;
+  --stroke-h: transparent;
+  --fg: #fff;
+  --fg-h: #fff;
+}
+
+[data-var='4'] .btn-secondary,
+[data-var='4'] .btn-icon-secondary {
+  --fill: transparent;
+  --fill-h: transparent;
+  --stroke: var(--sc);
+  --stroke-h: var(--sc);
+  --fg: var(--sc);
+  --fg-h: var(--sc);
+}
+
+[data-var='4'] .btn-destructive-outline {
+  --fill: transparent;
+  --fill-h: transparent;
+  --stroke: #C0261A;
+  --stroke-h: #C0261A;
+  --fg: #A81E12;
+  --fg-h: #A81E12;
+}
+
+[data-var='4'] .btn-quiet,
+[data-var='4'] .btn-icon {
+  --fill: transparent;
+  --fill-h: var(--card);
+  --stroke: var(--line-2);
+  --stroke-h: var(--amber);
+  --fg: #3B2109;
+  --fg-h: #975E07;
+}
+
+[data-var='4'] .btn-icon-destructive {
+  --fill: transparent;
+  --fill-h: rgb(240 48 32 / 10%);
+  --stroke: rgb(192 38 26 / 35%);
+  --stroke-h: var(--red-edge);
+  --fg: #A81E12;
+  --fg-h: #A81E12;
+}
+
+/* ---------- interaction: motion x shadow ---------------------------------
+   Independent of material (V1–V4) and accent. Five modes, none with a dead click:
+   'still' removes movement from ghost, never its click feedback.
+   -------------------------------------------------------------------------- */
+
+/* -- no-shadow families ----------------------------------------------------
+   These remove the diffuse cast only. The material keeps its own fill,
+   top light and hard lip, so a raised style looks raised on every button.
+   -------------------------------------------------------------------------- */
+body[data-motion='flat-press'] .btn,
+body[data-motion='flat-light'] .btn,
+body[data-motion='flat-still'] .btn {
+  --glow: transparent;
+  --extra: 0 0 #0000;
+  --extra-h: 0 0 #0000;
+  --extra-a: 0 0 #0000;
+  border-width: 1px;
+}
+
+/* -- press on everything --------------------------------------------------- */
+body[data-motion='flat-press'] .btn:hover,
+body[data-motion='press-shadow'] .btn:hover { --lift: -1px; --lift-x: 0px; }
+body[data-motion='flat-press'] .btn:active,
+body[data-motion='press-shadow'] .btn:active { --lift: 2px; --lift-x: 0px; }
+body[data-motion='flat-press'] .btn:active,
+body[data-motion='flat-still'] .btn:active { box-shadow: none; }
+body[data-motion='flat-press'] .btn[data-preview~='hover'],
+body[data-motion='press-shadow'] .btn[data-preview~='hover'] { --lift: -1px; --lift-x: 0px; }
+body[data-motion='flat-press'] .btn[data-preview~='active'],
+body[data-motion='press-shadow'] .btn[data-preview~='active'] { --lift: 2px; --lift-x: 0px; }
+
+/* -- light press: no shadow, half the travel, faint accent tint ------------ */
+body[data-motion='flat-light'] .btn:not(:disabled):hover { --lift: -0.5px; --lift-x: 0px; filter: brightness(1.02); }
+body[data-motion='flat-light'] .btn:not(:disabled):active {
+  --lift: 1px;
+  --lift-x: 0px;
+  --edge: 0px;
+  box-shadow: none;
+  filter: brightness(0.96);
+}
+body[data-motion='flat-light'] .btn[data-preview~='hover'] { --lift: -0.5px; --lift-x: 0px; filter: brightness(1.02); }
+body[data-motion='flat-light'] .btn[data-preview~='active'] {
+  --lift: 1px;
+  --lift-x: 0px;
+  box-shadow: none;
+  filter: brightness(0.96);
+}
+body[data-motion='flat-light'] .btn-primary:hover,
+body[data-motion='flat-light'] .btn-destructive:hover,
+body[data-motion='flat-light'] .btn-icon-primary:hover { filter: brightness(1.03); }
+
+/* -- ghost with depth and press: it gets a real (soft) shadow -------------- */
+body[data-motion='press-shadow'] .btn-ghost:hover,
+body[data-motion='press-shadow'] .btn-destructive-ghost:hover,
+body[data-motion='press-shadow'] .btn-icon-ghost:hover {
+  /* hover stays uncoloured */
+}
+body[data-motion='press-shadow'] .btn-ghost:active,
+body[data-motion='press-shadow'] .btn-destructive-ghost:active,
+body[data-motion='press-shadow'] .btn-icon-ghost:active,
+body[data-motion='press-shadow'] .btn-ghost[data-preview~='active'],
+body[data-motion='press-shadow'] .btn-destructive-ghost[data-preview~='active'],
+body[data-motion='press-shadow'] .btn-icon-ghost[data-preview~='active'] {
+  background: color-mix(in srgb, var(--sc) 14%, transparent);
+  box-shadow: 0 1px 2px rgb(26 12 6 / 18%);
+}
+
+/* -- still ghost: no travel, but ink changes on click ---------------------- */
+body[data-motion='flat-still'] .btn-ghost:hover,
+body[data-motion='flat-still'] .btn-destructive-ghost:hover,
+body[data-motion='flat-still'] .btn-icon-ghost:hover,
+body[data-motion='still-shadow'] .btn-ghost:hover,
+body[data-motion='still-shadow'] .btn-destructive-ghost:hover,
+body[data-motion='still-shadow'] .btn-icon-ghost:hover {
+  /* hover stays uncoloured */
+}
+body[data-motion='flat-still'] .btn-ghost:active,
+body[data-motion='flat-still'] .btn-destructive-ghost:active,
+body[data-motion='flat-still'] .btn-icon-ghost:active,
+body[data-motion='still-shadow'] .btn-ghost:active,
+body[data-motion='still-shadow'] .btn-destructive-ghost:active,
+body[data-motion='still-shadow'] .btn-icon-ghost:active {
+  --lift: 0px;
+  --lift-x: 0px;
+  --edge: 0px;
+  transform: none;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--sc) 14%, transparent);
+  color: color-mix(in srgb, var(--sc) 75%, var(--ink));
+}
+body[data-motion='flat-still'] .btn-destructive-ghost:active,
+body[data-motion='still-shadow'] .btn-destructive-ghost:active {
+  background: rgb(240 48 32 / 12%);
+  color: #A81E12;
+}
+
+/* -- per-button ghost override, beats the page setting --------------------- */
+body[data-motion] .btn-ghost[data-ghost-mode='press']:hover,
+body[data-motion] .btn-destructive-ghost[data-ghost-mode='press']:hover,
+body[data-motion] .btn-icon-ghost[data-ghost-mode='press']:hover {
+  --lift: -1px;
+}
+body[data-motion] .btn-ghost[data-ghost-mode='press']:active,
+body[data-motion] .btn-destructive-ghost[data-ghost-mode='press']:active,
+body[data-motion] .btn-icon-ghost[data-ghost-mode='press']:active {
+  --lift: 2px;
+  background: color-mix(in srgb, var(--sc) 14%, transparent);
+  box-shadow: 0 1px 2px rgb(26 12 6 / 18%);
+}
+body[data-motion] .btn-ghost[data-ghost-mode='still']:hover,
+body[data-motion] .btn-destructive-ghost[data-ghost-mode='still']:hover,
+body[data-motion] .btn-icon-ghost[data-ghost-mode='still']:hover {
+  /* hover stays uncoloured */
+}
+body[data-motion] .btn-ghost[data-ghost-mode='still']:active,
+body[data-motion] .btn-destructive-ghost[data-ghost-mode='still']:active,
+body[data-motion] .btn-icon-ghost[data-ghost-mode='still']:active {
+  --lift: 0px;
+  --lift-x: 0px;
+  --edge: 0px;
+  transform: none;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--sc) 14%, transparent);
+  color: color-mix(in srgb, var(--sc) 75%, var(--ink));
+}
+
+/* Disabled is final. Variation and interaction rules above set --lift and
+   background at higher specificity, so restate it here with more weight. */
+.btn:disabled,
+.btn:disabled:hover,
+.btn:disabled:active,
+[data-var] .btn:disabled:hover,
+[data-var] .btn:disabled:active,
+body[data-motion] .btn:disabled:hover,
+body[data-motion] .btn:disabled:active,
+body[data-motion] .btn-ghost[data-ghost-mode]:disabled:hover,
+body[data-motion] .btn-ghost[data-ghost-mode]:disabled:active {
+  --lift: 0px;
+  --lift-x: 0px;
+  --edge: 0px;
+  transform: none;
+  background: var(--fill);
+  color: var(--fg);
+  border-color: var(--stroke);
+  box-shadow: none;
+  filter: saturate(0.7);
+}
+
+/* ---------- ladder -------------------------------------------------------- */
+.ladder { display: grid; grid-template-columns: 168px 1fr; }
+
+.ladder > .lab {
+  padding: 19px 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.ladder > .lab b { font-size: 12.5px; font-weight: 600; }
+.ladder > .lab span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: color-mix(in srgb, var(--muted) 72%, var(--card));
+}
+
+.ladder > .demo {
+  padding: 19px 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.ladder > .lab:first-child, .ladder > .demo:first-child { border-top: 0; }
+.ladder > .demo:first-of-type { border-top: 0; }
+
+.hint {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--muted) 66%, var(--card));
+}
+
+/* ---------- matrix -------------------------------------------------------- */
+.matrix {
+  display: grid;
+  grid-template-columns: 112px repeat(4, minmax(0, 1fr));
+  align-items: center;
+}
+.matrix .col {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--muted) 76%, var(--card));
+  padding: 0 0 14px 2px;
+}
+.matrix .rowlab {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 15px 8px 15px 0;
+  border-top: 1px solid var(--line);
+}
+.matrix .cell {
+  padding: 15px 4px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+}
+
+/* ---------- context demo (dialog) ---------------------------------------- */
+.dialog {
+  max-width: 470px;
+  margin: 0 auto;
+  background: linear-gradient(180deg, #FFFCF4 0%, #FBF3E2 100%);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 2px 0 rgb(26 12 6 / 8%),
+    0 30px 60px -34px rgb(26 12 6 / 55%);
+}
+.dialog .kick {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #975E07;
+}
+.dialog h3 {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 8px 0 0;
+}
+.dialog p { margin: 7px 0 0; font-size: 13px; color: var(--muted); }
+.dialog .foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.dialog .foot .push { margin-left: auto; }
+
+/* ---------- pairs --------------------------------------------------------- */
+.pairs { display: flex; flex-wrap: wrap; gap: 30px 42px; }
+.pair { display: flex; flex-direction: column; gap: 9px; }
+.pair .row { display: flex; align-items: center; gap: 9px; }
+.pair .cap {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--muted) 74%, var(--card));
+}
+
+/* split button */
+.split { display: inline-flex; }
+.split .btn:first-child { border-radius: 9px 0 0 9px; padding-right: 16px; }
+.split .btn:last-child {
+  border-radius: 0 9px 9px 0;
+  width: 40px;
+  padding: 0;
+  border-left: 1px solid rgb(124 70 0 / 45%);
+}
+
+/* ---------- rules --------------------------------------------------------- */
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px 30px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rules li { font-size: 13px; color: var(--muted); padding-left: 17px; position: relative; }
+.rules li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.66em;
+  width: 6px;
+  height: 6px;
+  background: var(--amber);
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.rules li b { color: var(--ink); font-weight: 600; }
+
+.spec {
+  margin-top: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.spec code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: #5C3A1B;
+}
+
+footer {
+  margin-top: 54px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: color-mix(in srgb, var(--muted) 70%, var(--paper));
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 980px) {
+  .card:has(.matrix) { overflow-x: auto; }
+  .matrix { grid-template-columns: 96px repeat(4, minmax(130px, 1fr)); min-width: 610px; }
+  .ladder { grid-template-columns: 1fr; }
+  .ladder > .lab { padding-bottom: 0; border-top: 1px solid var(--line); }
+  .ladder > .demo { border-top: 0; padding-top: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition-duration: 1ms; }
+  .btn:hover { --lift: 0px; }
+  .btn[data-loading='true'] .spin { animation-duration: 2.2s; }
+}
+</style>
+</head>
+<body data-var="1" data-motion="flat-press">
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <p class="eyebrow">Amber light · button sheet</p>
+      <h1>Buttons that look <em>pressed</em>, not printed</h1>
+      <p class="lede">Five ready-made combinations of style and click. Accent is separate. The raised pill shows what is selected, and the note changes with it.</p>
+    </div>
+    <div>
+      <div class="ctrl">
+        <span class="irow-label">Preset</span>
+        <div class="skin" data-presets role="group" aria-label="Style and click behaviour">
+          <button type="button" data-preset data-var="1" data-motion="flat-press" data-note="gradient edge · buttons move, no shadow" aria-pressed="true" title="Raised style, full press, no shadow">Raised + press</button>
+          <button type="button" data-preset data-var="3" data-motion="flat-light" data-note="rounded glow · gentle move, no shadow" aria-pressed="false" title="Soft style, light press, no shadow">Soft + light</button>
+          <button type="button" data-preset data-var="2" data-motion="press-shadow" data-note="ink outline · buttons move with shadow" aria-pressed="false" title="Stamped style, full press with shadow">Stamped + shadow</button>
+          <button type="button" data-preset data-var="4" data-motion="flat-still" data-note="solid fill · no move, colour changes on click" aria-pressed="false" title="Plain style, colour-only click, no shadow">Plain + colour</button>
+          <button type="button" data-preset data-var="3" data-motion="still-shadow" data-note="soft glow · ghost still, colour changes on click" aria-pressed="false" title="Soft style, depth shadow, ghost stays still">Soft + depth</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <span class="irow-label">Accent</span>
+        <div class="accents" role="group" aria-label="Secondary accent colour">
+          <button type="button" data-accent="#A85A22" aria-pressed="false" style="--sw:#A85A22" title="Clay — warm brown"><i></i>Clay</button>
+          <button type="button" data-accent="#7A2040" aria-pressed="false" style="--sw:#7A2040" title="Wine — deep red"><i></i>Wine</button>
+          <button type="button" data-accent="#2A5C3E" aria-pressed="false" style="--sw:#2A5C3E" title="Forest — green"><i></i>Forest</button>
+          <button type="button" data-accent="#1A0C06" aria-pressed="false" style="--sw:#1A0C06" title="Ink — near black"><i></i>Ink</button>
+        </div>
+      </div>
+      <p class="skin-note" id="varNote">gradient edge · buttons move, no shadow</p>
+    </div>
+  </header>
+
+  <hr class="rule">
+
+  <!-- ================= in context ================= -->
+  <section>
+    <div class="head">
+      <h2>In context</h2>
+      <p>Where the weights actually meet: one fill, one rim, one line of text, one red.</p>
+    </div>
+
+    <div class="card">
+      <div class="dialog">
+        <span class="kick">Unsaved changes</span>
+        <h3>Publish “Amber, in practice”?</h3>
+        <p>Your draft has 12 unpushed edits. Publishing overwrites the live version immediately.</p>
+        <div class="foot">
+          <button class="btn btn-quiet" type="button">Save draft</button>
+          <button class="btn btn-ghost" type="button">
+            Preview
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+          <span class="push"></span>
+          <button class="btn btn-primary" type="button">
+            Publish
+            <span class="kbd">⌘↵</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ladder ================= -->
+  <section>
+    <div class="head">
+      <h2>Emphasis ladder</h2>
+      <p>Live. Hover, tab through, press.</p>
+    </div>
+
+    <div class="card">
+      <div class="ladder">
+
+        <div class="lab"><b>Primary</b><span>amber · solid</span></div>
+        <div class="demo">
+          <button class="btn btn-primary" type="button">Save draft</button>
+          <button class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            New project
+          </button>
+          <span class="hint">one per view</span>
+        </div>
+
+        <div class="lab"><b>Secondary</b><span>outlined · accent</span></div>
+        <div class="demo">
+          <button class="btn btn-secondary" type="button">Save draft</button>
+          <button class="btn btn-secondary" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9 17.5 20 6.5"/></svg>
+            Approve
+          </button>
+          <span class="hint">supporting action, never a second fill</span>
+        </div>
+
+        <div class="lab"><b>Quiet</b><span>pill · hairline</span></div>
+        <div class="demo">
+          <button class="btn btn-quiet" type="button">Save draft</button>
+          <button class="btn btn-quiet" type="button">Duplicate</button>
+          <button class="btn btn-quiet" type="button">Archive</button>
+        </div>
+
+        <div class="lab"><b>Ghost</b><span>text only</span></div>
+        <div class="demo">
+          <button class="btn btn-ghost" type="button">
+            View changelog
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+          <span class="hint">inline · row ends · table cells</span>
+        </div>
+
+        <div class="lab"><b>Destructive</b><span>vermillion · solid</span></div>
+        <div class="demo">
+          <button class="btn btn-destructive" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            Delete project
+          </button>
+          <button class="btn btn-destructive-outline" type="button">Delete project</button>
+          <button class="btn btn-destructive-ghost" type="button">
+            Delete
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= states ================= -->
+  <section>
+    <div class="head">
+      <h2>Pinned states</h2>
+      <p>Four pinned states. Press and focus stay live on the real buttons instead of being frozen here.</p>
+    </div>
+
+    <div class="card">
+      <div class="matrix">
+        <div></div>
+        <div class="col">Default</div>
+        <div class="col">Hover</div>
+        <div class="col">Disabled</div>
+        <div class="col">Loading</div>
+
+        <div class="rowlab">Primary</div>
+        <div class="cell"><button class="btn btn-primary" type="button">Save draft</button></div>
+        <div class="cell"><button class="btn btn-primary" type="button" data-preview="hover">Save draft</button></div>
+        <div class="cell"><button class="btn btn-primary" type="button" disabled>Save draft</button></div>
+        <div class="cell"><button class="btn btn-primary" type="button" data-loading="true" aria-busy="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>
+          Saving</button></div>
+
+        <div class="rowlab">Secondary</div>
+        <div class="cell"><button class="btn btn-secondary" type="button">Save draft</button></div>
+        <div class="cell"><button class="btn btn-secondary" type="button" data-preview="hover">Save draft</button></div>
+        <div class="cell"><button class="btn btn-secondary" type="button" disabled>Save draft</button></div>
+        <div class="cell"><button class="btn btn-secondary" type="button" data-loading="true" aria-busy="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>
+          Saving</button></div>
+
+        <div class="rowlab">Quiet</div>
+        <div class="cell"><button class="btn btn-quiet" type="button">Save draft</button></div>
+        <div class="cell"><button class="btn btn-quiet" type="button" data-preview="hover">Save draft</button></div>
+        <div class="cell"><button class="btn btn-quiet" type="button" disabled>Save draft</button></div>
+        <div class="cell"><button class="btn btn-quiet" type="button" data-loading="true" aria-busy="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>
+          Saving</button></div>
+
+        <div class="rowlab">Ghost</div>
+        <div class="cell"><button class="btn btn-ghost" type="button">Save draft</button></div>
+        <div class="cell"><button class="btn btn-ghost" type="button" data-preview="hover">Save draft</button></div>
+        <div class="cell"><button class="btn btn-ghost" type="button" disabled>Save draft</button></div>
+        <div class="cell"><button class="btn btn-ghost" type="button" data-loading="true" aria-busy="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>
+          Saving</button></div>
+
+        <div class="rowlab">Destructive</div>
+        <div class="cell"><button class="btn btn-destructive" type="button">Delete</button></div>
+        <div class="cell"><button class="btn btn-destructive" type="button" data-preview="hover">Delete</button></div>
+        <div class="cell"><button class="btn btn-destructive" type="button" disabled>Delete</button></div>
+        <div class="cell"><button class="btn btn-destructive" type="button" data-loading="true" aria-busy="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>
+          Deleting</button></div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= icons ================= -->
+  <section>
+    <div class="head">
+      <h2>Icon buttons</h2>
+      <p>44 × 44 target, 18px glyph, same treatment as the buttons. Always labelled.</p>
+    </div>
+
+    <div class="card">
+      <div class="matrix">
+        <div></div>
+        <div class="col">Default</div>
+        <div class="col">Hover</div>
+        <div class="col">Disabled</div>
+        <div class="col">Loading</div>
+
+        <div class="rowlab">Neutral</div>
+        <div class="cell"><button class="btn btn-icon" type="button" aria-label="Search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon" type="button" aria-label="Search" data-preview="hover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon" type="button" aria-label="Search" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon" type="button" aria-label="Loading" aria-busy="true" data-loading="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg></button></div>
+
+        <div class="rowlab">Primary</div>
+        <div class="cell"><button class="btn btn-icon btn-icon-primary" type="button" aria-label="Add">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-primary" type="button" aria-label="Add" data-preview="hover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-primary" type="button" aria-label="Add" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-primary" type="button" aria-label="Loading" aria-busy="true" data-loading="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg></button></div>
+
+        <div class="rowlab">Secondary</div>
+        <div class="cell"><button class="btn btn-icon btn-icon-secondary" type="button" aria-label="Download">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-secondary" type="button" aria-label="Download" data-preview="hover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-secondary" type="button" aria-label="Download" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-secondary" type="button" aria-label="Loading" aria-busy="true" data-loading="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg></button></div>
+
+        <div class="rowlab">Ghost</div>
+        <div class="cell"><button class="btn btn-icon btn-icon-ghost" type="button" aria-label="More actions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="19" cy="12" r="1.1"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-ghost" type="button" aria-label="More actions" data-preview="hover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="19" cy="12" r="1.1"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-ghost" type="button" aria-label="More actions" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="19" cy="12" r="1.1"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-ghost" type="button" aria-label="Loading" aria-busy="true" data-loading="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg></button></div>
+
+        <div class="rowlab">Destructive</div>
+        <div class="cell"><button class="btn btn-icon btn-icon-destructive" type="button" aria-label="Delete">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-destructive" type="button" aria-label="Delete" data-preview="hover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-destructive" type="button" aria-label="Delete" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button></div>
+        <div class="cell"><button class="btn btn-icon btn-icon-destructive" type="button" aria-label="Deleting" aria-busy="true" data-loading="true">
+          <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg></button></div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= sizes / composites ================= -->
+  <section>
+    <div class="head">
+      <h2>Sizes &amp; composites</h2>
+      <p>The lip scales with the button: 2px small, 3px default, 4px large.</p>
+    </div>
+
+    <div class="card">
+      <div class="pairs">
+
+        <div class="pair">
+          <span class="cap">Small · 33</span>
+          <div class="row">
+            <button class="btn btn-sm btn-primary" type="button">Save</button>
+            <button class="btn btn-sm btn-quiet" type="button">Cancel</button>
+            <button class="btn btn-icon btn-sm" type="button" aria-label="Add">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="pair">
+          <span class="cap">Default · 44</span>
+          <div class="row">
+            <button class="btn btn-primary" type="button">Save draft</button>
+            <button class="btn btn-quiet" type="button">Cancel</button>
+          </div>
+        </div>
+
+        <div class="pair">
+          <span class="cap">Large · 54</span>
+          <div class="row">
+            <button class="btn btn-lg btn-primary" type="button">Publish post</button>
+            <button class="btn btn-lg btn-secondary" type="button">Preview</button>
+          </div>
+        </div>
+
+        <div class="pair">
+          <span class="cap">Confirm destructive</span>
+          <div class="row">
+            <button class="btn btn-destructive" type="button">Delete forever</button>
+            <button class="btn btn-quiet" type="button">Keep</button>
+          </div>
+        </div>
+
+        <div class="pair">
+          <span class="cap">Split</span>
+          <div class="row">
+            <div class="split">
+              <button class="btn btn-primary" type="button">Publish</button>
+              <button class="btn btn-primary" type="button" aria-label="More publish options">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pair">
+          <span class="cap">Ghost · still</span>
+          <div class="row">
+            <button class="btn btn-ghost" data-ghost-mode="still" type="button">View changelog</button>
+          </div>
+        </div>
+
+        <div class="pair">
+          <span class="cap">Ghost · press</span>
+          <div class="row">
+            <button class="btn btn-ghost" data-ghost-mode="press" type="button">View changelog</button>
+          </div>
+        </div>
+
+        <div class="pair">
+          <span class="cap">Toolbar</span>
+          <div class="row">
+            <button class="btn btn-icon btn-icon-ghost" type="button" aria-label="Bold">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7z"/><path d="M7 12h7a3.5 3.5 0 0 1 0 7H7z"/></svg>
+            </button>
+            <button class="btn btn-icon btn-icon-ghost" type="button" aria-label="Italic">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5h-6"/><path d="M14 19H8"/><path d="m14 5-4 14"/></svg>
+            </button>
+            <button class="btn btn-icon btn-icon-ghost" type="button" aria-label="Link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 14.5 14.5 9.5"/><path d="M11 6.5 12.5 5a4.2 4.2 0 0 1 6 6L17 12.5"/><path d="M13 17.5 11.5 19a4.2 4.2 0 0 1-6-6L7 11.5"/></svg>
+            </button>
+            <button class="btn btn-icon btn-icon-destructive" type="button" aria-label="Delete selection">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= rules ================= -->
+  <section>
+    <div class="head"><h2>Rules</h2></div>
+    <ul class="rules">
+      <li><b>One amber fill per view.</b> A second solid primary makes both stop reading as primary.</li>
+      <li><b>Depth is the difference.</b> V1 uses a lip, V2 an offset shadow, V3 a diffuse cast, V4 none. Pick one and hold it.</li>
+      <li><b>Light comes from above.</b> Every key gets a 1px white top edge and a darker bottom. Nothing is lit from below.</li>
+      <li><b>Two separate choices.</b> Preset sets style and click behaviour together, and applies to every button on the page. Accent sets the secondary colour.</li>
+      <li><b>Red never sits at amber weight.</b> Destructive keeps the same physics but a different hue; it never gets the filled amber slot.</li>
+      <li><b>Focus is a halo, not a shadow.</b> 2px parchment gap then a 4px amber ring, so it survives on filled and flat buttons alike.</li>
+      <li><b>Disabled drops the lip first.</b> A disabled key is not pressable, so it must not look pressable.</li>
+      <li><b>Loading keeps the width.</b> Spinner takes the icon slot; the label switches to a verb. No reflow.</li>
+    </ul>
+
+    <div class="spec">
+      <code>--amber #E8900A</code>
+      <code>--amber-hi #F7AB22</code>
+      <code>--amber-lo #D9820A</code>
+      <code>--amber-edge #A8600A</code>
+      <code>--sc (secondary accent)</code>
+      <code>--red #CC291B</code>
+      <code>--red-edge #7C1206</code>
+      <code>--paper #FAF4E6</code>
+      <code>--card #F0E5CE</code>
+    </div>
+  </section>
+
+  <footer>
+    <span>Amber light · V1 crafted · V2 letterpress · V3 bloom · V4 flat</span>
+    <span>DM Sans 600/700 · DM Mono labels</span>
+  </footer>
+
+</div>
+
+<script>
+  const presets = [...document.querySelectorAll('[data-preset]')];
+  const presetGroup = document.querySelector('[data-presets]');
+  const note = document.getElementById('varNote');
+
+  function setPreset(button) {
+    document.body.dataset.var = button.dataset.var;
+    document.body.dataset.motion = button.dataset.motion;
+    note.textContent = button.dataset.note;
+    presets.forEach((other) => {
+      other.setAttribute('aria-pressed', String(other === button));
+    });
+  }
+
+  presets.forEach((button) => {
+    button.addEventListener('click', () => setPreset(button));
+  });
+
+  presetGroup.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    const index = presets.findIndex((button) => button.getAttribute('aria-pressed') === 'true');
+    const next = event.key === 'ArrowRight'
+      ? (index + 1) % presets.length
+      : (index - 1 + presets.length) % presets.length;
+    presets[next].focus();
+    setPreset(presets[next]);
+  });
+
+  const accents = [...document.querySelectorAll('[data-accent]')];
+  function setAccent(button) {
+    document.documentElement.style.setProperty('--sc', button.dataset.accent);
+    accents.forEach((other) => {
+      other.setAttribute('aria-pressed', String(other === button));
+    });
+  }
+  accents.forEach((button) => {
+    button.addEventListener('click', () => setAccent(button));
+  });
+  setAccent(accents[0]);
+</script>
+</body>
+</html>

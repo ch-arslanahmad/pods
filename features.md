@@ -93,6 +93,7 @@ Dashboard for managing pods visually.
 Features:
 - Pod list with search bar + filter chips (category, project, session)
 - Create/edit pod form (name, data, category, associations)
+- Creating a pod with no project stays one step; `project` stays optional in the create flow (see #14)
 - Pod detail view (metadata, edit)
 - Attach/detach associations (project/session/category picker)
 - Export/Import controls
@@ -114,6 +115,18 @@ Features:
 - [x] Keep the editor preview as plain text; the repo does not define pod content as Markdown (Markdown is only documented as an export format).
 - [x] Remove the development component Showcase from production routing.
 - [x] Add click-through actions to Overview summary cards and useful empty states.
+
+---
+
+## Project Descriptions
+
+**Status:** proposed (GitHub #14)
+
+Give projects a description. Today `pods.project` is a plain text label with no description anywhere, so a project name carries no meaning beyond memory.
+
+- Descriptions editable inline, no separate admin screen
+- **Constraint:** pod capture must not become project-first. A pod with no project must stay creatable in one step, and an empty description must never block saving a pod or a project
+- `pods_add` / `pods_find` tool signatures unchanged
 
 ---
 

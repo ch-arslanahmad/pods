@@ -303,7 +303,7 @@ def get_oauth_status() -> list[dict]:
 
 
 def revoke_client(client_id: str) -> bool:
-    """Revoke all codes and tokens for a client (pod revoke / RFC 7009)."""
+    """Revoke all codes and tokens for a client (pod oauth revoke / RFC 7009)."""
     try:
         conn = get_connection()
         conn.execute("DELETE FROM as_codes WHERE client_id = ?", (client_id,))
@@ -346,7 +346,7 @@ def rotate_client_secret(client_id: str, secret_hash: str) -> bool:
 
 
 def revoke_token(token_hash: str) -> bool:
-    """Revoke a specific token (pod revoke / RFC 7009)."""
+    """Revoke a specific token (pod oauth revoke / RFC 7009)."""
     try:
         conn = get_connection()
         conn.execute(

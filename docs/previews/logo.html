@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pods logo concepts</title>
+<style>
+  :root {
+    box-sizing: border-box;
+    color-scheme: light;
+    --bg: #F4F6F8; --fg: #0E1724; --muted: #4F6178; --card: #FFFFFF;
+    --preview: 200px;
+    --ol: #000000;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 4px; }
+  p.sub { color: var(--muted); margin: 0 0 24px; font-size: 0.9rem; }
+  h2 { font-size: 1rem; font-weight: 600; margin: 32px 0 4px; }
+  p.desc { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; max-width: 640px; }
+
+  /* palettes: light = cyan class, alt = mono class */
+  .cyan { --top:#D6E2EE; --left:#1B5488; --right:#7D96B2; --ink:#0E1724; --accent:#FFFFFF; --inside:#EBF0F5; }
+  .mono { --top:#4A93D1; --left:#1B5488; --right:#C9D5E3; --ink:#0E1724; --accent:#FFFFFF; --inside:#E5EBF2; }
+  html.pal-mono .cyan { --top:#4A93D1; --left:#1B5488; --right:#C9D5E3; --ink:#0E1724; --accent:#FFFFFF; --inside:#E5EBF2; }
+  html.pal-cyan .mono { --top:#D6E2EE; --left:#1B5488; --right:#7D96B2; --ink:#0E1724; --accent:#FFFFFF; --inside:#EBF0F5; }
+
+  /* controller */
+  .controller { position: sticky; top: 0; z-index: 10; background: var(--bg); padding: 12px 0; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-bottom: 1px solid #506584; }
+  .controller .group { display: inline-flex; border: 1px solid #506584; border-radius: 8px; overflow: hidden; }
+  .controller .group button { font: inherit; font-size: 0.85rem; padding: 6px 12px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
+  .controller .group button.on { background: #1B5488; color: #FFFFFF; }
+
+  /* single-concept cards: size controlled by --preview */
+  .row { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); max-width: 960px; }
+  .card { background: var(--card); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .card svg { width: var(--preview); height: var(--preview); max-width: 100%; display: block; }
+  .tag { font-size: 0.75rem; color: var(--muted); }
+
+  /* matrices always show real pixel sizes */
+  .matrix { display: grid; grid-template-columns: 110px repeat(4, minmax(64px, 1fr)); gap: 8px; max-width: 960px; align-items: center; }
+  .matrix .hdr { font-size: 0.75rem; color: var(--muted); text-align: center; }
+  .matrix .lbl { font-size: 0.8rem; color: var(--muted); }
+  .cell { border-radius: 10px; min-height: 150px; display: flex; align-items: center; justify-content: center; padding: 12px; background: #FFFFFF; }
+  .cell svg { display: block; flex: none; }
+  /* new: pod-cluster palettes */
+  /* Palette table only: bg, primary, opt1 (light) / opt2 (dark) */
+  .dk { --bg:#0C1017; --line:#849BB5; --node:#849BB5; --pl:#4A93D1; --pr:#849BB5; --pt:#0C1017; --edge:#000000; }
+  .lt { --bg:#F4F6F8; --line:#506584; --node:#506584; --pl:#1B5488; --pr:#506584; --pt:#F4F6F8; --edge:#000000; }
+  .card.dk { --card:#0C1017; }
+  /* small previews: no outline */
+  .sm { --ol: transparent; }
+  @media (max-width: 560px) { .matrix { grid-template-columns: 70px repeat(4, 1fr); } }
+</style>
+</head>
+<body>
+
+<div class="controller" role="toolbar" aria-label="Global preview controls">
+  <div class="group" data-g="palette"><button data-v="auto" class="on">Per card</button><button data-v="cyan">Light palette</button><button data-v="mono">Alt palette</button></div>
+  <div class="group" data-g="size"><button data-v="auto" class="on">Auto</button><button data-v="128">128</button><button data-v="64">64</button><button data-v="32">32</button><button data-v="16">16</button></div>
+</div>
+
+<h1>pods logo concepts</h1>
+<p class="sub">The palette bar recolours every concept. The size bar scales the single-concept cards. The matrices always show true pixel sizes.</p>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- E1: full mark, simplified: bolder strokes, larger nodes, cube fills more of the diamond -->
+
+  <!-- E1 pod cluster: dim hex of pods around one bright cube (colours come from .dk / .lt) -->
+  <symbol id="pod-cluster" viewBox="0 0 200 200">
+    <rect width="200" height="200" rx="28" style="fill:var(--bg)"/>
+    <g transform="translate(100,100) scale(0.42) translate(-100,-110)" style="stroke:var(--edge);stroke-width:1;stroke-linejoin:round">
+      <polygon points="30,70 100,110 100,190 30,150" style="fill:var(--pl);vector-effect:non-scaling-stroke"/>
+      <polygon points="100,110 170,70 170,150 100,190" style="fill:var(--pr);vector-effect:non-scaling-stroke"/>
+      <polygon points="100,30 170,70 100,110 30,70" style="fill:var(--pt);vector-effect:non-scaling-stroke"/>
+      <g transform="matrix(0.5 0.2857 0 0.5714 15 44.29)">
+        <g style="stroke:var(--ol,#000000);stroke-width:14;stroke-linecap:round">
+          <line x1="70" y1="70" x2="130" y2="80"/><line x1="70" y1="70" x2="100" y2="130"/><line x1="130" y1="80" x2="100" y2="130"/>
+        </g>
+        <g style="stroke:#FFFFFF;stroke-width:12;stroke-linecap:round">
+          <line x1="70" y1="70" x2="130" y2="80"/><line x1="70" y1="70" x2="100" y2="130"/><line x1="130" y1="80" x2="100" y2="130"/>
+        </g>
+        <g style="fill:#FFFFFF;stroke:var(--ol,#000000);stroke-width:1">
+          <circle style="vector-effect:non-scaling-stroke" cx="70" cy="70" r="16"/><circle style="vector-effect:non-scaling-stroke" cx="130" cy="80" r="16"/><rect x="89" y="119" width="22" height="22" style="vector-effect:non-scaling-stroke"/>
+        </g>
+      </g>
+    </g>
+    <g style="stroke:var(--line);stroke-width:3.5;stroke-linejoin:round;fill:none">
+      <polygon points="100,12 176,56 176,144 100,188 24,144 24,56"/>
+    </g>
+    <g style="fill:var(--node)">
+      <circle style="vector-effect:non-scaling-stroke" cx="100" cy="12" r="8"/><circle style="vector-effect:non-scaling-stroke" cx="176" cy="56" r="8"/><circle style="vector-effect:non-scaling-stroke" cx="176" cy="144" r="8"/>
+      <circle style="vector-effect:non-scaling-stroke" cx="100" cy="188" r="8"/><circle style="vector-effect:non-scaling-stroke" cx="24" cy="144" r="8"/><circle style="vector-effect:non-scaling-stroke" cx="24" cy="56" r="8"/>
+    </g>
+  </symbol>
+
+  <symbol id="s2-open" viewBox="0 0 200 200">
+    <g style="stroke:var(--edge,#0E1724);stroke-width:1;stroke-linejoin:round">
+      <polygon points="30,70 100,110 100,190 30,150" style="fill:var(--pl,#1B5488);vector-effect:non-scaling-stroke"/>
+      <polygon points="100,110 170,70 170,150 100,190" style="fill:var(--pr,#506584);vector-effect:non-scaling-stroke"/>
+      <polygon points="100,30 170,70 100,110 30,70" style="fill:var(--pt,#E5EBF2);vector-effect:non-scaling-stroke"/>
+    </g>
+    <g transform="matrix(0.5 0.2857 0 0.5714 15 44.29)">
+      <g style="stroke:var(--ol,#000000);stroke-width:14;stroke-linecap:round">
+        <line x1="70" y1="70" x2="130" y2="80"/><line x1="70" y1="70" x2="100" y2="130"/><line x1="130" y1="80" x2="100" y2="130"/>
+      </g>
+      <g style="stroke:#FFFFFF;stroke-width:12;stroke-linecap:round">
+        <line x1="70" y1="70" x2="130" y2="80"/><line x1="70" y1="70" x2="100" y2="130"/><line x1="130" y1="80" x2="100" y2="130"/>
+      </g>
+      <g style="fill:#FFFFFF;stroke:var(--ol,#000000);stroke-width:1">
+        <circle style="vector-effect:non-scaling-stroke" cx="70" cy="70" r="16"/><circle style="vector-effect:non-scaling-stroke" cx="130" cy="80" r="16"/><rect x="89" y="119" width="22" height="22" style="vector-effect:non-scaling-stroke"/>
+      </g>
+    </g>
+  </symbol>
+  <symbol id="s3-tile" viewBox="0 0 200 200">
+    <rect x="20" y="20" width="160" height="160" rx="36" style="fill:#1B5488"/>
+    <g style="stroke:var(--ol,#000000);stroke-width:14;stroke-linecap:round">
+      <line x1="70" y1="70" x2="130" y2="80"/><line x1="70" y1="70" x2="100" y2="130"/><line x1="130" y1="80" x2="100" y2="130"/>
+    </g>
+    <g style="stroke:#FFFFFF;stroke-width:10;stroke-linecap:round">
+      <line x1="70" y1="70" x2="130" y2="80"/><line x1="70" y1="70" x2="100" y2="130"/><line x1="130" y1="80" x2="100" y2="130"/>
+    </g>
+    <circle style="stroke:var(--ol,#000000);stroke-width:1;vector-effect:non-scaling-stroke" cx="70" cy="70" r="16" fill="#FFFFFF"/><circle style="stroke:var(--ol,#000000);stroke-width:1;vector-effect:non-scaling-stroke" cx="130" cy="80" r="16" fill="#FFFFFF"/><rect x="89" y="119" width="22" height="22" fill="#FFFFFF" style="stroke:var(--ol,#000000);stroke-width:1;vector-effect:non-scaling-stroke"/>
+  </symbol>
+</svg>
+
+<h2>Small-mark candidates at real sizes</h2>
+<p class="desc">S2 is an open pod; S3 is a rounded tile with a linked node graph.</p>
+<div class="matrix">
+  <div></div><div class="hdr">128 px</div><div class="hdr">64 px</div><div class="hdr">32 px</div><div class="hdr">16 px</div>
+  <div class="lbl">S2 open, light</div>
+  <div class="cell lt"><svg width="128" height="128" viewBox="0 0 200 200"><use href="#s2-open"/></svg></div>
+  <div class="cell lt"><svg width="64" height="64" viewBox="0 0 200 200"><use href="#s2-open"/></svg></div>
+  <div class="cell lt sm"><svg width="32" height="32" viewBox="0 0 200 200"><use href="#s2-open"/></svg></div>
+  <div class="cell lt sm"><svg width="16" height="16" viewBox="0 0 200 200"><use href="#s2-open"/></svg></div>
+
+  <div class="lbl">S3 tile</div>
+  <div class="cell cyan"><svg width="128" height="128" viewBox="0 0 200 200"><use href="#s3-tile"/></svg></div>
+  <div class="cell cyan"><svg width="64" height="64" viewBox="0 0 200 200"><use href="#s3-tile"/></svg></div>
+  <div class="cell cyan sm"><svg width="32" height="32" viewBox="0 0 200 200"><use href="#s3-tile"/></svg></div>
+  <div class="cell cyan sm"><svg width="16" height="16" viewBox="0 0 200 200"><use href="#s3-tile"/></svg></div>
+</div>
+
+<h2>E1 pod cluster, dark and light backgrounds</h2>
+<p class="desc">The dim hex of pods sits behind the S2 open pod. The dark version is the one from the reference image, and the light version swaps in a pale background.</p>
+<div class="row">
+  <div class="card lt">
+    <svg viewBox="0 0 200 200" role="img" aria-label="E1 pod cluster, light" style="width:320px;height:320px"><use href="#pod-cluster"/></svg>
+    <span class="tag">Light background</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  function set(g, v) {
+    if (g === 'palette') {
+      root.classList.remove('pal-cyan', 'pal-mono');
+      if (v !== 'auto') root.classList.add('pal-' + v);
+    } else if (g === 'size') {
+      root.style.setProperty('--preview', v === 'auto' ? '200px' : v + 'px');
+    }
+  }
+  document.querySelectorAll('.controller .group').forEach(function (grp) {
+    grp.querySelectorAll('button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        grp.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+        set(grp.getAttribute('data-g'), b.getAttribute('data-v'));
+      });
+    });
+  });
+})();
+</script>
+
+</body>
+</html>

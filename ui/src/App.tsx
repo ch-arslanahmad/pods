@@ -20,7 +20,8 @@ export default function App() {
   return (
     <div
       style={{
-        backgroundColor: "var(--surface-page)",
+        background:
+          "radial-gradient(circle at 12% -20%, rgba(54, 122, 181, 0.13), transparent 34rem), var(--surface-page)",
         color: "var(--text-default)",
         fontFamily: "var(--font-body)",
         minHeight: "100vh",

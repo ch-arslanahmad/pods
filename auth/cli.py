@@ -1,5 +1,7 @@
 """OAuth management commands for the pod CLI."""
 
+import sys
+
 import click
 
 from auth import storage
@@ -24,7 +26,7 @@ Aliases: google -> gemini, 'claude web' -> claude, 'chatgpt web' -> chatgpt
 Examples:
   pod oauth status
   pod oauth rotate claude
-  pod revoke chatgpt
+  pod oauth revoke chatgpt
 """
 
 ROTATE_GUIDE = f"""Rotate a client secret and force that platform to reconnect.
@@ -48,12 +50,18 @@ Example:
 REVOKE_GUIDE = f"""Revoke all codes and tokens for a platform.
 
 \b
-Usage: pod revoke <platform>
+Usage: pod oauth revoke [--yes] <platform>
 Platforms: {PLATFORMS}
 
 \b
+Effect:
+  - pending authorization codes are deleted
+  - all tokens for the client are revoked
+  - the client registration stays; the connector must reconnect
+
+\b
 Example:
-  pod revoke chatgpt
+  pod oauth revoke chatgpt --yes
 """
 
 
@@ -112,10 +120,11 @@ def rotate(ctx, platform):
     click.echo("Existing codes and tokens were revoked; reconnect the connector.")
 
 
-@click.command(help=REVOKE_GUIDE)
+@oauth.command("revoke", help=REVOKE_GUIDE)
 @click.argument("platform", required=False)
+@click.option("--yes", is_flag=True, help="Revoke without confirmation.")
 @click.pass_context
-def revoke(ctx, platform):
+def revoke(ctx, platform, yes):
     if platform is None:
         click.echo(ctx.get_help())
         return
@@ -123,6 +132,17 @@ def revoke(ctx, platform):
     client = _client_for(platform)
     if client is None:
         raise click.ClickException(f"Unknown platform: {platform}")
+
+    if not yes:
+        if not sys.stdin.isatty():
+            # agents must opt in explicitly — never a surprise revoke
+            click.echo("Error: Confirmation required. Re-run with --yes.", err=True)
+            raise SystemExit(2)
+        if not click.confirm(
+            f"Revoke all tokens for {client['client_name']}?", default=False
+        ):
+            click.echo("Cancelled.")
+            return
 
     if storage.revoke_client(client["client_id"]):
         click.secho(f"Revoked tokens for {client['client_name']}.", fg="green")
@@ -133,4 +153,3 @@ def revoke(ctx, platform):
 def register(cli):
     """Add OAuth commands to the root CLI group."""
     cli.add_command(oauth)
-    cli.add_command(revoke)

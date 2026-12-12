@@ -19,9 +19,11 @@ from pathlib import Path
 
 import click
 import logging
+import tempfile
 
 NGROK_API = "http://localhost:4040/api/tunnels"
 NGROK_CONFIG = Path.home() / ".config" / "ngrok" / "ngrok.yml"
+NGROK_START_TIMEOUT = 15
 
 
 class TunnelProvider(ABC):
@@ -118,7 +120,9 @@ class NgrokTunnel(TunnelProvider):
             else:
                 click.secho("Failed to configure auth token with ngrok CLI.", fg="red")
 
-    def start(self, port: int = 8000) -> str | None:
+    def start(
+        self, port: int = 8000, timeout: int = NGROK_START_TIMEOUT
+    ) -> str | None:
         if not self.is_installed():
             click.secho(
                 "ngrok is not installed. Install: https://ngrok.com/download", fg="red"
@@ -131,20 +135,92 @@ class NgrokTunnel(TunnelProvider):
             return current
 
         cmd = [self.binary, "http", f"--url={self.DEFAULT_DOMAIN}", str(port)]
+        with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as output:
+            try:
+                process = subprocess.Popen(
+                    cmd,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            except OSError as exc:
+                click.secho(f"Could not start ngrok: {exc}", fg="red")
+                return None
 
-        subprocess.Popen(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+            started_at = time.monotonic()
+            deadline = started_at + timeout
+            progress_stream = click.get_text_stream("stderr")
+            interactive = progress_stream.isatty()
+            progress_announced = False
+            spinner = "|/-\\"
+            while time.monotonic() < deadline:
+                url = self.get_url()
+                if url:
+                    if interactive:
+                        click.echo(
+                            "\r" + " " * 48 + "\rTunnel is ready.\n",
+                            file=progress_stream,
+                        )
+                    return url
 
-        # Wait for ngrok API to become responsive
-        for _ in range(10):
-            time.sleep(0.5)
+                return_code = process.poll()
+                if return_code is not None:
+                    if interactive:
+                        click.echo(
+                            "\r" + " " * 48 + "\r",
+                            nl=False,
+                            file=progress_stream,
+                        )
+                    output.seek(0)
+                    details = output.read().strip()
+                    message = f"ngrok exited with status {return_code}."
+                    if details:
+                        message = f"{message}\n{details}"
+                    click.secho(message, fg="red")
+                    return None
+
+                if interactive:
+                    elapsed = time.monotonic() - started_at
+                    frame = spinner[int(elapsed * 2) % len(spinner)]
+                    click.echo(
+                        f"\r{frame} Waiting for ngrok tunnel... {elapsed:.0f}s",
+                        nl=False,
+                        file=progress_stream,
+                    )
+                elif not progress_announced:
+                    click.echo("Waiting for ngrok tunnel...", err=True)
+                    progress_announced = True
+
+                time.sleep(0.5)
+
             url = self.get_url()
             if url:
+                if interactive:
+                    click.echo(
+                        "\r" + " " * 48 + "\rTunnel is ready.\n",
+                        file=progress_stream,
+                    )
                 return url
+
+            process.terminate()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+            if interactive:
+                click.echo(
+                    "\r" + " " * 48 + "\r",
+                    nl=False,
+                    file=progress_stream,
+                )
+            output.seek(0)
+            details = output.read().strip()
+            message = f"ngrok did not expose a tunnel within {timeout} seconds."
+            if details:
+                message = f"{message}\n{details}"
+            click.secho(message, fg="red")
         return None
 
     def stop(self) -> None:
@@ -411,14 +487,24 @@ def register(cli):
         default=8000,
         help="Local server port to expose (default: 8000).",
     )
-    def start(provider: str, port: int) -> None:
+    @click.option(
+        "--timeout",
+        type=click.IntRange(min=1),
+        default=NGROK_START_TIMEOUT,
+        show_default=True,
+        help="Max seconds to wait for ngrok (no effect on Tailscale).",
+    )
+    def start(provider: str, port: int, timeout: int) -> None:
         selected = PROVIDERS.get(provider)
         if not selected:
             click.secho(f"Unknown provider: {provider}", fg="red")
             return
 
         click.echo(f"Starting {provider} tunnel on port {port}...")
-        url = selected.start(port=port)
+        if isinstance(selected, NgrokTunnel):
+            url = selected.start(port=port, timeout=timeout)
+        else:
+            url = selected.start(port=port)
         if url:
             click.secho(f"\nTunnel started: {url}", fg="green")
             click.echo(f"Connector URL: {url}/mcp\n")
@@ -532,9 +618,19 @@ def register(cli):
             default=8000,
             help="Local server port to expose (default: 8000).",
         )
-        def p_start(port: int) -> None:
+        @click.option(
+            "--timeout",
+            type=click.IntRange(min=1),
+            default=NGROK_START_TIMEOUT,
+            show_default=True,
+            help="Max seconds to wait for ngrok (no effect on Tailscale).",
+        )
+        def p_start(port: int, timeout: int) -> None:
             click.echo(f"Starting {name} tunnel on port {port}...")
-            url = prov.start(port=port)
+            if isinstance(prov, NgrokTunnel):
+                url = prov.start(port=port, timeout=timeout)
+            else:
+                url = prov.start(port=port)
             if url:
                 click.secho(f"\nTunnel started: {url}", fg="green")
                 click.echo(f"Connector URL: {url}/mcp\n")
