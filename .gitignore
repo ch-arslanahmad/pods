@@ -16,3 +16,8 @@ competitive_analysis.md
 MEMORY_*.md
 cli-and-service.md
 hooks/
+pod.pid
+*.png
+oauth_credentials*.txt
+tmp.md
+claude-design-review.md

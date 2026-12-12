@@ -353,6 +353,10 @@ async def ui_root(_request):
     return RedirectResponse(url="/ui/")
 
 
+async def ui_favicon(_request):
+    return FileResponse(UI_DIST / "favicon.svg")
+
+
 async def ui_spa(request):
     index_file = UI_DIST / "index.html"
     if not index_file.is_file():
@@ -383,6 +387,7 @@ def create_app() -> Starlette:
             app=StaticFiles(directory=UI_DIST / "assets", check_dir=False),
             name="ui-assets",
         ),
+        Route("/ui/favicon.svg", ui_favicon, methods=["GET"]),
         Route("/ui", ui_root, methods=["GET"]),
         Route("/ui/{path:path}", ui_spa, methods=["GET"]),
         Mount("/", app=auth_app),

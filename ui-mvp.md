@@ -48,7 +48,7 @@ rotate buttons.
 | Shell | Header counts (pods / categories / connections), server health badge, dark mode toggle, top nav with **Pods**, **Connections**, and **Tunnel**. Add a sidebar only if the top nav cannot hold the routes. |
 | `/pods` | Table/card toggle. Both views show name, category, project, updated, content snippet. Search uses the existing FTS index; category and project filters combine with search; pagination uses limit/offset. Row or card click opens `/pods/:id`. Edit changes name, content, category, project — name required, max 200 chars; content non-empty. Soft-delete asks for confirmation. |
 | `/pods/:id` | Full content, category, project, created/updated timestamps, inline edit, delete confirmation. |
-| `/connections` | Three rows: `claude`, `chatgpt`, `gemini`. Columns: connected state, connected time, last used, token expiry. Read-only. Below the table show `pod oauth status`, `pod revoke <platform>`, and `pod oauth rotate <platform>` as the CLI path for actions. |
+| `/connections` | Three rows: `claude`, `chatgpt`, `gemini`. Columns: connected state, connected time, last used, token expiry. Read-only. Below the table show `pod oauth status`, `pod oauth revoke <platform>`, and `pod oauth rotate <platform>` as the CLI path for actions. |
 | `/tunnel` | Tailscale and ngrok status (installed/running/URL) with Start/Restart/Stop buttons. Actions call the tunnel API; no UI auth gate. |
 | `/showcase` | Hidden route with mock states for development. Never linked from nav; never used as app data. |
 

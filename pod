@@ -2,7 +2,15 @@
 
 # Click uses decorators to define commands, handles argument parsing,
 # type validation, and generates --help text automatically.
+#
+# Output contract — pod find/add/get/update/delete (see docs/cli.md):
+#   JSON is the default. --text opts into human-readable lines.
+#   Success: {"status": <http code>, "data": <payload>}      → exit 0
+#   Error:   {"status": <http code>, "error": <message>}     → exit mirrors the code
+#   Exit codes dodge the shell band (126/127/128+n) and clamp 500 to 1,
+#   because process exit codes are 0-255 and 500 does not fit.
 
+import json
 import os
 import signal
 import subprocess
@@ -14,7 +22,7 @@ import click
 
 import db.db_operations as db
 import tunnel
-from auth import cli as auth_cli
+from auth import cli as auth_cli, storage
 
 __version__ = "0.0.7"
 
@@ -84,7 +92,51 @@ def _do_stop():
         click.echo("No server is running.")
 
 
-@click.group()
+def _row(label: str, value: str, color: str | None = None) -> None:
+    """One aligned row: dim label, colored value. ANSI auto-strips when piped."""
+    styled = click.style(value, fg=color) if color else value
+    click.echo(f"  {click.style(f'{label:<10}', fg='bright_black')}{styled}")
+
+
+def _section(title: str, subtitle: str | None = None) -> None:
+    tail = click.style(f"  {subtitle}", fg="bright_black") if subtitle else ""
+    click.echo(f"\n  {click.style(title, bold=True)}{tail}")
+    click.echo(click.style("  " + "─" * 40, fg="bright_black"))
+
+
+# Command tiers for --help: 15 verbs in one flat list reads as noise, so the
+# help output names the layers instead of renaming or regrouping commands.
+_HELP_SECTIONS = [
+    ("Data", "add find get update delete"),
+    ("Database", "migrate backup restore"),
+    ("Remote access", "server tunnel oauth"),
+    ("Checks", "status doctor"),
+    ("Setup", "completion"),
+]
+
+
+class _PodGroup(click.Group):
+    def format_commands(self, ctx, formatter):
+        listed = {name for _, names in _HELP_SECTIONS for name in names.split()}
+        # anything added later must not silently vanish from --help
+        extra = [
+            name
+            for name in self.list_commands(ctx)
+            if name not in listed and not (self.get_command(ctx, name) or click.Command("")).hidden
+        ]
+        sections = _HELP_SECTIONS + ([("Other", " ".join(extra))] if extra else [])
+        for title, names in sections:
+            rows = []
+            for name in names.split():
+                cmd = self.get_command(ctx, name)
+                if cmd is not None and not cmd.hidden:
+                    rows.append((name, cmd.get_short_help_str()))
+            if rows:
+                with formatter.section(click.style(title, bold=True)):
+                    formatter.write_dl(rows)
+
+
+@click.group(cls=_PodGroup)
 @click.version_option(__version__, prog_name="pod")
 def cli():
     """A CLI tool for managing LLM memory server, PODs"""
@@ -94,6 +146,55 @@ def cli():
 # Register subcommand groups
 tunnel.register(cli)
 auth_cli.register(cli)
+
+
+# Exit code mirrors the equivalent HTTP response. 500 is clamped to 1:
+# process exit codes are 0-255. See docs/cli.md.
+_STATUS_EXIT = {200: 0, 201: 0, 400: 2, 404: 404, 409: 409, 422: 422, 500: 1}
+
+
+def _emit(payload: dict) -> None:
+    click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def _emit_result(status: int, data, as_text: bool) -> None:
+    """Success: RESTY envelope by default, silent with --text (caller prints)."""
+    if not as_text:
+        _emit({"status": status, "data": data})
+
+
+def _emit_error(status: int, message: str, as_text: bool) -> None:
+    """Errors are JSON too, so agents never have to parse prose."""
+    if as_text:
+        click.echo(f"Error: {message}", err=True)
+    else:
+        _emit({"status": status, "error": message})
+    raise SystemExit(_STATUS_EXIT[status])
+
+
+def _prompt_required(label: str, as_text: bool) -> str:
+    try:
+        return click.prompt(label, type=str).strip()
+    except click.Abort:
+        # EOF/Ctrl-C on a prompt: fail as JSON, never "Aborted!" prose
+        _emit_error(400, f"{label} is required. Pass it as a flag.", as_text)
+
+
+def _prompt_optional(label: str, as_text: bool, default: str | None = None) -> str | None:
+    value = click.prompt(label, default=default or "", show_default=bool(default), type=str)
+    value = value.strip()
+    return value or None
+
+
+def _print_pod(pod: dict) -> None:
+    click.echo(f"id: {pod['id']}")
+    click.echo(f"name: {pod['pod_name']}")
+    click.echo(f"category: {pod['category']}")
+    click.echo(f"project: {pod.get('project') or ''}")
+    click.echo(f"created_at: {pod.get('created_at') or ''}")
+    click.echo(f"updated_at: {pod.get('updated_at') or ''}")
+    click.echo("content:")
+    click.echo(pod.get("content") or "")
 
 
 @cli.command()
@@ -147,6 +248,165 @@ def migrate() -> None:
 
 
 @cli.command()
+@click.argument("query", required=False)
+@click.option("--category", help="Filter by category.")
+@click.option("--project", help="Filter by project.")
+@click.option("--created-after", help="Include pods created on/after YYYY-MM-DD.")
+@click.option("--created-before", help="Include pods created on/before YYYY-MM-DD.")
+@click.option("--limit", default=50, show_default=True, type=click.IntRange(1), help="Max results.")
+@click.option("--offset", default=0, show_default=True, type=click.IntRange(0), help="Result offset.")
+@click.option("--sort-by", type=click.Choice(["created_at", "updated_at", "pod_name"]), default="created_at", show_default=True)
+@click.option("--sort-order", type=click.Choice(["asc", "desc"]), default="desc", show_default=True)
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def find(query, category, project, created_after, created_before, limit, offset, sort_by, sort_order, as_text, as_json):
+    """Find pods by text and filters. Outputs a JSON envelope by default."""
+    try:
+        pods = db.find_pods(
+            query=query,
+            category=category,
+            project=project,
+            created_after=created_after,
+            created_before=created_before,
+            limit=limit,
+            offset=offset,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )
+    except DatabaseError as e:
+        _emit_error(500, f"Query failed: {e}", as_text)
+
+    if as_text:
+        if not pods:
+            click.echo("No pods found.")
+            return
+        for pod in pods:
+            project_value = pod.get("project") or "-"
+            click.echo(f"[{pod['id']}] {pod['pod_name']} ({pod['category']}, {project_value})")
+        return
+    _emit_result(200, pods, as_text=False)
+
+
+@cli.command()
+@click.option("--name", "pod_name", help="Pod name/title.")
+@click.option("--category", help="Category.")
+@click.option("--project", help="Project name.")
+@click.option("--content", help="Pod content.")
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def add(pod_name, category, project, content, as_text, as_json):
+    """Create a pod (prompts for missing required fields)."""
+    if pod_name is None:
+        pod_name = _prompt_required("Name", as_text)
+    if category is None:
+        category = _prompt_required("Category", as_text)
+    if content is None:
+        content = _prompt_required("Content", as_text)
+    if project is None and sys.stdin.isatty():
+        project = _prompt_optional("Project (optional)", as_text)
+    try:
+        pod_id = db.create_pod(pod_name=pod_name, content=content, project=project, category=category)
+    except DatabaseError as e:
+        _emit_error(500, f"Create failed: {e}", as_text)
+    pod = db.get_pod(pod_id)
+    if as_text:
+        click.echo(f"Created pod {pod_id}.")
+        return
+    _emit_result(201, pod, as_text=False)
+
+
+@cli.command("get")
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def get_pod_cmd(pod_id, as_text, as_json):
+    """Show one pod by ID."""
+    pod = db.get_pod(pod_id)
+    if pod is None:
+        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+    if as_text:
+        _print_pod(pod)
+        return
+    _emit_result(200, pod, as_text=False)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--name", "pod_name", help="New name/title.")
+@click.option("--category", help="New category.")
+@click.option("--project", help="New project.")
+@click.option("--content", help="New content.")
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def update(pod_id, pod_name, category, project, content, as_text, as_json):
+    """Update a pod by ID."""
+    existing = db.get_pod(pod_id)
+    if existing is None:
+        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+
+    if pod_name is None and category is None and project is None and content is None:
+        if not sys.stdin.isatty():
+            _emit_error(
+                422,
+                "No fields to update. Pass --name/--category/--project/--content.",
+                as_text,
+            )
+        pod_name = _prompt_optional("Name", as_text, existing["pod_name"])
+        category = _prompt_optional("Category", as_text, existing["category"])
+        project = _prompt_optional("Project", as_text, existing.get("project"))
+        content = _prompt_optional("Content", as_text, existing.get("content"))
+
+    try:
+        updated = db.update_pod(
+            pod_id=pod_id,
+            pod_name=pod_name,
+            content=content,
+            project=project,
+            category=category,
+        )
+    except DatabaseError as e:
+        _emit_error(500, f"Update failed: {e}", as_text)
+    if updated is None:
+        _emit_error(422, "No fields to update.", as_text)
+    if as_text:
+        click.echo(f"Updated pod {pod_id}.")
+        return
+    _emit_result(200, updated, as_text=False)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--yes", is_flag=True, help="Delete without confirmation.")
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def delete(pod_id, yes, as_text, as_json):
+    """Delete a pod by ID (soft delete)."""
+    pod = db.get_pod(pod_id)
+    if pod is None:
+        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+    if not yes:
+        if not sys.stdin.isatty():
+            _emit_error(400, "Confirmation required. Re-run with --yes.", as_text)
+        confirmed = click.confirm(f"Delete pod {pod_id} '{pod['pod_name']}'?", default=False)
+        if not confirmed:
+            if as_text:
+                click.echo("Cancelled.")
+                return
+            _emit_result(200, {"deleted": False, "id": pod_id}, as_text=False)
+            return
+    try:
+        deleted = db.delete_pod(pod_id)
+    except DatabaseError as e:
+        _emit_error(500, f"Delete failed: {e}", as_text)
+    if not deleted:
+        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+    if as_text:
+        click.echo(f"Deleted pod {pod_id}.")
+        return
+    _emit_result(200, {"deleted": True, "id": pod_id}, as_text=False)
+
+
+@cli.command()
 def completion():
     """Show shell completion setup instructions."""
     shell = os.environ.get("SHELL", "")
@@ -167,7 +427,7 @@ def completion():
 
 @cli.command()
 def status():
-    """Check the status of the pod."""
+    """Check the status of the pod: server, data, and remote access."""
     port = 8000
     server_running = False
 
@@ -190,8 +450,9 @@ def status():
         except ProcessLookupError:
             PID_FILE.unlink()
 
+    _section("PODS", "local dev stack")
+
     if server_running:
-        click.secho("Server:   running", fg="green")
         # show PID
         result = subprocess.run(
             "systemctl --user show pods --property=MainPID --value",
@@ -204,67 +465,90 @@ def status():
             if result.stdout.strip() and result.stdout.strip() != "0"
             else None
         )
-        if pid:
-            click.echo(f"PID:      {pid}")
-        click.echo(f"Port:     {port}")
-        click.echo(f"URL:      http://localhost:{port}")
+        detail = f" · PID {pid}" if pid else ""
+        _row("Server", f"● running{detail} · port {port}", "green")
+        _row("URL", f"http://localhost:{port}", "cyan")
     else:
-        click.secho("Server:   NOT running", fg="red")
+        _row("Server", "● not running", "red")
 
-    # check tunnel
+    # pod count — a fresh/unmigrated DB has no pods table yet
+    try:
+        _row("Pods", str(db.count_pods()), "green")
+    except DatabaseError:
+        _row("Pods", "0 (no schema yet — run 'pod migrate')", "yellow")
+
+    _section("Remote access")
     url = tunnel.get_tunnel_url()
     if url:
-        click.secho(f"\nTunnel:   {url}", fg="green")
-        if tunnel.has_oauth():
-            click.echo("OAuth:    enabled")
-        else:
-            click.echo("OAuth:    disabled (app handles auth)")
+        _row("Tunnel", url, "cyan")
+        # pods runs its own OAuth 2.1 authorization server (ADR 0002)
+        _row("OAuth", "pods-native (OAuth 2.1)", "yellow")
     else:
-        click.secho("\nTunnel:   NOT running", fg="red")
+        _row("Tunnel", "not running", "red")
+
+    _section("Connectors")
+    try:
+        clients = storage.get_oauth_status()
+    except DatabaseError:
+        _row("Clients", "no schema yet — run 'pod migrate'", "yellow")
+        clients = []
+    if clients:
+        width = max(len(c["client_name"]) for c in clients) + 2
+        for client in clients:
+            if client["connected"]:
+                value = f"connected · expires {client['expires_at'][:10]}"
+                color = "green"
+            else:
+                value = "not connected"
+                color = "yellow"
+            click.echo(
+                f"  {click.style(f'{client['client_name']:<{width}}', fg='bright_black')}"
+                f"{click.style(value, fg=color)}"
+            )
+    elif clients == []:
+        _row("Clients", "none registered", "yellow")
 
 
 @cli.command()
 def doctor():
     """Check if pod is correctly installed."""
-    # check symlink
     global_path = "/usr/local/bin/pod"
     user_path = Path.home() / ".local" / "bin" / "pod"
 
-    issues = []
+    checks: list[tuple[str, bool, str]] = []
+    issues: list[str] = []
 
-    if Path(global_path).exists():
-        target = os.readlink(global_path)
-        if not Path(target).exists():
-            issues.append(f"Symlink broken: {global_path} -> {target}")
-        else:
-            click.secho(f"Global symlink OK: {global_path} -> {target}", fg="green")
-    elif user_path.exists():
-        target = os.readlink(str(user_path))
-        if not Path(target).exists():
-            issues.append(f"Symlink broken: {user_path} -> {target}")
-        else:
-            click.secho(f"User symlink OK: {user_path} -> {target}", fg="green")
-    else:
+    link = next((p for p in (global_path, user_path) if Path(p).exists()), None)
+    if link is None:
         issues.append("No symlink found. Run: pod server install")
-
-    # check venv
-    if VENV.exists():
-        click.secho(f"Venv OK: {VENV}", fg="green")
+        checks.append(("Symlink", False, "not linked"))
     else:
+        target = os.readlink(link)
+        ok = Path(target).exists()
+        checks.append(("Symlink", ok, f"{link} -> {target}"))
+        if not ok:
+            issues.append(f"Symlink broken: {link} -> {target}")
+
+    checks.append(("Venv", VENV.exists(), str(VENV)))
+    if not VENV.exists():
         issues.append(f"Venv not found: {VENV}")
 
-    # check server.py
-    if FILE_PATH.exists():
-        click.secho(f"Server OK: {FILE_PATH}", fg="green")
-    else:
+    checks.append(("Server", FILE_PATH.exists(), str(FILE_PATH)))
+    if not FILE_PATH.exists():
         issues.append(f"Server not found: {FILE_PATH}")
 
+    _section("PODS", "doctor")
+    for label, ok, detail in checks:
+        _row(label, f"{'✓' if ok else '✗'} {detail}", "green" if ok else "red")
+
     if issues:
-        click.secho("\nIssues found:", fg="red")
+        click.echo()
+        click.secho("Issues found:", fg="red")
         for issue in issues:
             click.echo(f"  - {issue}")
     else:
-        click.secho("\nAll checks passed!", fg="green")
+        click.echo()
+        click.secho("All checks passed!", fg="green")
 
 
 @cli.group()

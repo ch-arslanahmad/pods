@@ -145,7 +145,7 @@ export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
             <div className="flex flex-wrap gap-1.5">
               {[
                 "pod oauth status",
-                "pod revoke <platform>",
+                "pod oauth revoke <platform>",
                 "pod oauth rotate <platform>",
               ].map((command) => (
                 <code
