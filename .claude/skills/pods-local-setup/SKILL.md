@@ -9,6 +9,8 @@ One ordered path from clone to verified tools. Run every command from the repo r
 
 ## 1. Clone and create the venv
 
+Requires Python 3.13+.
+
 ```bash
 git clone <repo-url> pods && cd pods
 python3 -m venv .venv
@@ -118,9 +120,11 @@ Restart Claude Desktop after editing; merge into an existing `mcpServers` object
 
 ```bash
 ./pod doctor                       # checks the pod symlink, the venv, and server.py
-./pod add --name "setup check" --category workspace
+./pod add --name "setup check" --category workspace --content "setup check pod"
 ./pod find "setup check"           # JSON by default, so it pipes to jq
 ```
+
+`pod add` requires name, category, and content; `project` is optional. A fresh clone without the `pod` symlink gets a symlink issue from `pod doctor` (remedy: `pod server install`); `./pod` from the repo root works without it.
 
 Then in the client: `pods_ping`, and `pods_find` should return the check pod. If no pods tools appear, recheck the step 6 paths and restart the session.
 
