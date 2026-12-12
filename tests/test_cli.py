@@ -134,6 +134,15 @@ def test_doctor(runner):
     assert "All checks passed!" in result.output or "Issues found:" in result.output
 
 
+def test_doctor_uses_status_style_rows(runner):
+    result = invoke(runner, ["doctor"])
+    assert "doctor" in result.stdout
+    for label in ("Symlink", "Venv", "Server"):
+        assert label in result.stdout
+    assert "✓" in result.stdout or "✗" in result.stdout
+    assert "\x1b[" not in result.stdout  # ANSI stripped when piped
+
+
 def test_server_stop_without_server(runner):
     result = invoke(runner, ["server", "stop"])
     assert "No server is running." in result.output

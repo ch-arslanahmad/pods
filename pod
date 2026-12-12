@@ -92,6 +92,18 @@ def _do_stop():
         click.echo("No server is running.")
 
 
+def _row(label: str, value: str, color: str | None = None) -> None:
+    """One aligned row: dim label, colored value. ANSI auto-strips when piped."""
+    styled = click.style(value, fg=color) if color else value
+    click.echo(f"  {click.style(f'{label:<10}', fg='bright_black')}{styled}")
+
+
+def _section(title: str, subtitle: str | None = None) -> None:
+    tail = click.style(f"  {subtitle}", fg="bright_black") if subtitle else ""
+    click.echo(f"\n  {click.style(title, bold=True)}{tail}")
+    click.echo(click.style("  " + "─" * 40, fg="bright_black"))
+
+
 @click.group()
 @click.version_option(__version__, prog_name="pod")
 def cli():
@@ -406,18 +418,7 @@ def status():
         except ProcessLookupError:
             PID_FILE.unlink()
 
-    def _row(label: str, value: str, color: str | None = None) -> None:
-        styled = click.style(value, fg=color) if color else value
-        click.echo(f"  {click.style(f'{label:<10}', fg='bright_black')}{styled}")
-
-    def _section(title: str) -> None:
-        click.echo(f"\n  {click.style(title, bold=True)}")
-
-    click.echo(
-        f"\n  {click.style('PODS', bold=True)}"
-        f"{click.style('  local dev stack', fg='bright_black')}"
-    )
-    click.echo(click.style("  " + "─" * 40, fg="bright_black"))
+    _section("PODS", "local dev stack")
 
     if server_running:
         # show PID
@@ -448,10 +449,9 @@ def status():
     url = tunnel.get_tunnel_url()
     if url:
         _row("Tunnel", url, "cyan")
-        if tunnel.has_oauth():
-            _row("OAuth", "enabled", "green")
-        else:
-            _row("OAuth", "disabled (app handles auth)", "yellow")
+        # tunnel-level OAuth is intentionally off: pods runs its own
+        # OAuth 2.1 authorization server (ADR 0002)
+        _row("OAuth", "pods-native (OAuth 2.1), tunnel-level off", "yellow")
     else:
         _row("Tunnel", "not running", "red")
 
@@ -459,45 +459,43 @@ def status():
 @cli.command()
 def doctor():
     """Check if pod is correctly installed."""
-    # check symlink
     global_path = "/usr/local/bin/pod"
     user_path = Path.home() / ".local" / "bin" / "pod"
 
-    issues = []
+    checks: list[tuple[str, bool, str]] = []
+    issues: list[str] = []
 
-    if Path(global_path).exists():
-        target = os.readlink(global_path)
-        if not Path(target).exists():
-            issues.append(f"Symlink broken: {global_path} -> {target}")
-        else:
-            click.secho(f"Global symlink OK: {global_path} -> {target}", fg="green")
-    elif user_path.exists():
-        target = os.readlink(str(user_path))
-        if not Path(target).exists():
-            issues.append(f"Symlink broken: {user_path} -> {target}")
-        else:
-            click.secho(f"User symlink OK: {user_path} -> {target}", fg="green")
-    else:
+    link = next((p for p in (global_path, user_path) if Path(p).exists()), None)
+    if link is None:
         issues.append("No symlink found. Run: pod server install")
-
-    # check venv
-    if VENV.exists():
-        click.secho(f"Venv OK: {VENV}", fg="green")
+        checks.append(("Symlink", False, "not linked"))
     else:
+        target = os.readlink(link)
+        ok = Path(target).exists()
+        checks.append(("Symlink", ok, f"{link} -> {target}"))
+        if not ok:
+            issues.append(f"Symlink broken: {link} -> {target}")
+
+    checks.append(("Venv", VENV.exists(), str(VENV)))
+    if not VENV.exists():
         issues.append(f"Venv not found: {VENV}")
 
-    # check server.py
-    if FILE_PATH.exists():
-        click.secho(f"Server OK: {FILE_PATH}", fg="green")
-    else:
+    checks.append(("Server", FILE_PATH.exists(), str(FILE_PATH)))
+    if not FILE_PATH.exists():
         issues.append(f"Server not found: {FILE_PATH}")
 
+    _section("PODS", "doctor")
+    for label, ok, detail in checks:
+        _row(label, f"{'✓' if ok else '✗'} {detail}", "green" if ok else "red")
+
     if issues:
-        click.secho("\nIssues found:", fg="red")
+        click.echo()
+        click.secho("Issues found:", fg="red")
         for issue in issues:
             click.echo(f"  - {issue}")
     else:
-        click.secho("\nAll checks passed!", fg="green")
+        click.echo()
+        click.secho("All checks passed!", fg="green")
 
 
 @cli.group()
