@@ -383,7 +383,7 @@ def completion():
 
 @cli.command()
 def status():
-    """Check the status of the pod."""
+    """Check the status of the pod: server, pod count, and tunnel."""
     port = 8000
     server_running = False
 
@@ -426,6 +426,12 @@ def status():
         click.echo(f"URL:      http://localhost:{port}")
     else:
         click.secho("Server:   NOT running", fg="red")
+
+    # pod count — a fresh/unmigrated DB has no pods table yet
+    try:
+        click.echo(f"Pods:     {db.count_pods()}")
+    except DatabaseError:
+        click.echo("Pods:     0 (no schema yet — run 'pod migrate')")
 
     # check tunnel
     url = tunnel.get_tunnel_url()

@@ -105,6 +105,20 @@ def test_status(runner):
     assert "Server:" in result.output
 
 
+def test_status_reports_pod_count(runner):
+    _seed_pod(name="Alpha")
+    _seed_pod(name="Beta")
+    result = invoke(runner, ["status"])
+    assert "Pods:     2" in result.stdout
+
+
+def test_status_pod_count_survives_missing_schema(runner, tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "empty.db")
+    result = invoke(runner, ["status"])
+    assert "Pods:" in result.stdout
+    assert result.exit_code == 0
+
+
 def test_doctor(runner):
     result = invoke(runner, ["doctor"])
     # exit 0 either way — doctor reports issues instead of failing
