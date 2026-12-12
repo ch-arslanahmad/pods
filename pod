@@ -383,7 +383,7 @@ def completion():
 
 @cli.command()
 def status():
-    """Check the status of the pod: server, pod count, and tunnel."""
+    """Check the status of the pod: server, data, and remote access."""
     port = 8000
     server_running = False
 
@@ -406,8 +406,20 @@ def status():
         except ProcessLookupError:
             PID_FILE.unlink()
 
+    def _row(label: str, value: str, color: str | None = None) -> None:
+        styled = click.style(value, fg=color) if color else value
+        click.echo(f"  {click.style(f'{label:<10}', fg='bright_black')}{styled}")
+
+    def _section(title: str) -> None:
+        click.echo(f"\n  {click.style(title, bold=True)}")
+
+    click.echo(
+        f"\n  {click.style('PODS', bold=True)}"
+        f"{click.style('  local dev stack', fg='bright_black')}"
+    )
+    click.echo(click.style("  " + "─" * 40, fg="bright_black"))
+
     if server_running:
-        click.secho("Server:   running", fg="green")
         # show PID
         result = subprocess.run(
             "systemctl --user show pods --property=MainPID --value",
@@ -420,29 +432,28 @@ def status():
             if result.stdout.strip() and result.stdout.strip() != "0"
             else None
         )
-        if pid:
-            click.echo(f"PID:      {pid}")
-        click.echo(f"Port:     {port}")
-        click.echo(f"URL:      http://localhost:{port}")
+        detail = f" · PID {pid}" if pid else ""
+        _row("Server", f"● running{detail} · port {port}", "green")
+        _row("URL", f"http://localhost:{port}", "cyan")
     else:
-        click.secho("Server:   NOT running", fg="red")
+        _row("Server", "● not running", "red")
 
     # pod count — a fresh/unmigrated DB has no pods table yet
     try:
-        click.echo(f"Pods:     {db.count_pods()}")
+        _row("Pods", str(db.count_pods()), "green")
     except DatabaseError:
-        click.echo("Pods:     0 (no schema yet — run 'pod migrate')")
+        _row("Pods", "0 (no schema yet — run 'pod migrate')", "yellow")
 
-    # check tunnel
+    _section("Remote access")
     url = tunnel.get_tunnel_url()
     if url:
-        click.secho(f"\nTunnel:   {url}", fg="green")
+        _row("Tunnel", url, "cyan")
         if tunnel.has_oauth():
-            click.echo("OAuth:    enabled")
+            _row("OAuth", "enabled", "green")
         else:
-            click.echo("OAuth:    disabled (app handles auth)")
+            _row("OAuth", "disabled (app handles auth)", "yellow")
     else:
-        click.secho("\nTunnel:   NOT running", fg="red")
+        _row("Tunnel", "not running", "red")
 
 
 @cli.command()
