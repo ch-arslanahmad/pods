@@ -79,7 +79,7 @@ git config core.hooksPath .githooks
 | Hook         | When          | What it does                                                               |
 | ------------ | ------------- | -------------------------------------------------------------------------- |
 | `commit-msg` | Before commit | Enforces Conventional Commits                                              |
-| `pre-commit` | Before commit | Blocks secrets/runtime artifacts, parses staged Python, tests staged tests |
+| `pre-commit` | Before commit | Blocks secrets/runtime artifacts, parses staged Python, runs the full test suite |
 | `pre-push`   | Before push   | Runs the full test suite                                                   |
 | `post-merge` | After merge   | Reinstalls dependencies when `requirements.txt` changed                    |
 

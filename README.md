@@ -47,5 +47,6 @@ Hooks are tracked in `.githooks/`. Enable them once after cloning:
 git config core.hooksPath .githooks
 ```
 
-They check commit messages, staged files, tests on push, and dependency changes
-after merges. See `docs/development.md` for details.
+They check commit messages and staged files, run the full test suite on every
+commit and again on push, and reinstall dependencies after merges. See
+`docs/development.md` for details.
