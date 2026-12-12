@@ -29,7 +29,7 @@ Architectural decisions and trade-offs are documented in [ADR 0002](adr/0002-emb
 
 ```bash
 pod oauth status             # show connection status per platform
-pod revoke <platform>        # claude | chatgpt | gemini; revokes codes + tokens
+pod oauth revoke <platform>        # claude | chatgpt | gemini; revokes codes + tokens
 pod oauth rotate <platform>  # new client secret, printed once; reconnect required
 ```
 
@@ -42,7 +42,7 @@ pod oauth rotate <platform>  # new client secret, printed once; reconnect requir
 - **Tokens:** opaque, 256-bit random, SHA-256 hash stored; JWT never used. Claims live in the row: `sub` (owner), `aud` (RFC 8707 resource = this MCP URL), `iss`, `scope`, `exp`.
 - **Scopes:** `pods:read` (`pods_find`, `pods_get`, `pods_ping`), `pods:write` (`pods_add`, `pods_update`, `pods_delete`), `offline_access` (advertised so clients request refresh tokens).
 - **Refresh:** non-rotating, 30-day sliding expiry extended on each use; `invalid_grant` is terminal: client must re-run OAuth, never retry silently. Transport-unreachable ≠ revoked: client keeps stored token and retries later.
-- **Revocation:** RFC 7009 `POST /revoke`, invalidates grant + refresh token(s) for that client only; access tokens die on next validation failure or exp. Independent per platform; available via CLI (`pod revoke <platform>`); GUI later.
+- **Revocation:** RFC 7009 `POST /revoke`, invalidates grant + refresh token(s) for that client only; access tokens die on next validation failure or exp. Independent per platform; available via CLI (`pod oauth revoke <platform>`); GUI later.
 - **Single owner:** one argon2 password in SQLite, one login page shared by all three platforms. CSRF token on consent POST; session cookie `SameSite=Lax`, HttpOnly, hashed at rest; login + token endpoints rate-limited (backoff after failures). "Same consent UI for all" is fine: the per-client boundary is the **grant**, not the UI.
 - **Persistence:** everything in `pods.db`: AS tables (clients, codes, grants, tokens, sessions, owner hash, cookie secret). No signing keys (opaque). Survives restart; no re-registration, re-consent or manual token handling after an ordinary restart.
 - **HTTPS:** Tailscale Funnel → `https://<machine>.funnel.ts.net`; systemd user units for pods server + tailscaled/funnel; restart-on-failure; 127.0.0.1 bind; SSH-less admin.
@@ -112,7 +112,7 @@ pod oauth rotate <platform>  # new client secret, printed once; reconnect requir
 - **Auth Flow:** OAuth 2.1 Authorization Code + PKCE (`S256`).
 - **Endpoints:** Metadata (`/.well-known/...`), `/authorize` (login + consent), `/token` (exchange + refresh), `/revoke` (RFC 7009).
 - **Gatekeeper:** 401 challenge on unauthenticated `/mcp` requests.
-- **Revocation:** Per-client CLI command (`pod revoke <platform>`).
+- **Revocation:** Per-client CLI command (`pod oauth revoke <platform>`).
 
 ### Non-Functional
 
