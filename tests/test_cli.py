@@ -3,6 +3,7 @@
 import hashlib
 import importlib.machinery
 import importlib.util
+import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,7 +12,7 @@ import pytest
 from click.testing import CliRunner
 
 import tunnel
-from db import database, migrate
+from db import database, db_operations as db_ops, migrate
 
 POD_PATH = Path(__file__).resolve().parent.parent / "pod"
 
@@ -43,8 +44,8 @@ def runner(tmp_path, monkeypatch) -> CliRunner:
     return CliRunner()
 
 
-def invoke(runner, args):
-    result = runner.invoke(pod_cli.cli, args)
+def invoke(runner, args, input=None):
+    result = runner.invoke(pod_cli.cli, args, input=input)
     assert result.exit_code == 0, f"{args} failed: {result.output} {result.exception}"
     return result
 
@@ -228,3 +229,219 @@ def test_rotate_unknown_platform_fails(runner):
     result = runner.invoke(pod_cli.cli, ["oauth", "rotate", "nope"])
     assert result.exit_code != 0
     assert "Unknown platform" in result.output
+
+
+# --- core commands: JSON-first contract --------------------------------------
+
+
+def _seed_pod(
+    name="Alpha",
+    category="workspace",
+    content="btrfs maintenance note",
+    project="pods",
+) -> int:
+    return db_ops.create_pod(
+        pod_name=name, content=content, project=project, category=category
+    )
+
+
+def _json_payload(result) -> dict:
+    """Strip prompt echoes (e.g. 'Name: ') so the envelope parses cleanly."""
+    return json.loads(result.stdout[result.stdout.index("{") :])
+
+
+def test_find_json_default(runner):
+    _seed_pod(name="Alpha", content="btrfs note")
+    _seed_pod(name="Beta", content="hypr config")
+    result = invoke(runner, ["find"])
+    payload = _json_payload(result)
+    assert payload["status"] == 200
+    assert isinstance(payload["data"], list)
+    assert len(payload["data"]) == 2
+
+
+def test_find_json_flag_still_accepted(runner):
+    _seed_pod()
+    result = invoke(runner, ["find", "--json"])
+    assert _json_payload(result)["status"] == 200
+
+
+def test_find_text_opt_out(runner):
+    _seed_pod(name="Alpha")
+    result = invoke(runner, ["find", "--text"])
+    assert "[1] Alpha (workspace, pods)" in result.stdout
+    assert "{" not in result.stdout
+
+
+def test_find_query_matches_content_via_fts(runner):
+    _seed_pod(name="Alpha", content="btrfs maintenance note")
+    _seed_pod(name="Beta", content="hypr config")
+    result = invoke(runner, ["find", "btrfs", "--text"])
+    assert "[1] Alpha (workspace, pods)" in result.stdout
+    assert "Beta" not in result.stdout
+
+
+def test_find_no_results_json(runner):
+    result = invoke(runner, ["find"])
+    assert _json_payload(result) == {"status": 200, "data": []}
+
+
+def test_find_no_results_text(runner):
+    result = invoke(runner, ["find", "--text"])
+    assert "No pods found." in result.stdout
+
+
+def test_find_limit_and_sort(runner):
+    _seed_pod(name="Zulu")
+    _seed_pod(name="Alpha")
+    result = invoke(
+        runner,
+        ["find", "--sort-by", "pod_name", "--sort-order", "asc", "--limit", "1", "--text"],
+    )
+    lines = [line for line in result.stdout.splitlines() if line.startswith("[")]
+    assert len(lines) == 1
+    assert "Alpha" in lines[0]
+
+
+def test_find_invalid_fts_query_is_json_500(runner):
+    _seed_pod()
+    result = runner.invoke(pod_cli.cli, ["find", '"'])
+    assert result.exit_code == 1
+    payload = _json_payload(result)
+    assert payload["status"] == 500
+    assert payload["error"].startswith("Query failed:")
+
+
+def test_add_json_default(runner):
+    result = invoke(
+        runner,
+        ["add", "--name", "Note", "--category", "workspace", "--content", "hello"],
+    )
+    payload = _json_payload(result)
+    assert payload["status"] == 201
+    assert payload["data"]["pod_name"] == "Note"
+    assert payload["data"]["category"] == "workspace"
+    assert db_ops.get_pod(payload["data"]["id"])["content"] == "hello"
+
+
+def test_add_json_flag_compat(runner):
+    result = invoke(
+        runner,
+        ["add", "--name", "N", "--category", "c", "--content", "x", "--json"],
+    )
+    assert _json_payload(result)["status"] == 201
+
+
+def test_add_text_mode(runner):
+    result = invoke(
+        runner, ["add", "--name", "N", "--category", "c", "--content", "x", "--text"]
+    )
+    assert "Created pod 1." in result.stdout
+    assert "{" not in result.stdout
+
+
+def test_add_prompts_for_missing_fields(runner):
+    result = invoke(runner, ["add"], input="Seeded\nworkspace\nbody text\n")
+    payload = _json_payload(result)
+    assert payload["status"] == 201
+    assert payload["data"]["pod_name"] == "Seeded"
+
+
+def test_add_rejects_empty_required_field(runner):
+    result = runner.invoke(pod_cli.cli, ["add"], input="\n")
+    assert result.exit_code == 422
+    payload = _json_payload(result)
+    assert payload["status"] == 422
+    assert payload["error"] == "Name is required."
+
+
+def test_get_json_found(runner):
+    pod_id = _seed_pod(name="Alpha")
+    result = invoke(runner, ["get", str(pod_id)])
+    payload = _json_payload(result)
+    assert payload["status"] == 200
+    assert payload["data"]["pod_name"] == "Alpha"
+
+
+def test_get_missing_returns_404_envelope(runner):
+    result = runner.invoke(pod_cli.cli, ["get", "999"])
+    assert result.exit_code == 404
+    assert _json_payload(result) == {"status": 404, "error": "Pod 999 not found."}
+
+
+def test_get_missing_text_error_goes_to_stderr(runner):
+    result = runner.invoke(pod_cli.cli, ["get", "999", "--text"])
+    assert result.exit_code == 404
+    assert "Error: Pod 999 not found." in result.stderr
+
+
+def test_update_json(runner):
+    pod_id = _seed_pod()
+    result = invoke(runner, ["update", str(pod_id), "--content", "updated body"])
+    payload = _json_payload(result)
+    assert payload["status"] == 200
+    assert payload["data"]["content"] == "updated body"
+
+
+def test_update_missing_returns_404(runner):
+    result = runner.invoke(pod_cli.cli, ["update", "999", "--content", "x"])
+    assert result.exit_code == 404
+    assert _json_payload(result)["status"] == 404
+
+
+def test_update_without_fields_returns_422(runner):
+    pod_id = _seed_pod()
+    result = runner.invoke(pod_cli.cli, ["update", str(pod_id)])
+    assert result.exit_code == 422
+    payload = _json_payload(result)
+    assert payload["status"] == 422
+    assert payload["error"] == (
+        "No fields to update. Pass --name/--category/--project/--content."
+    )
+
+
+def test_update_text_mode(runner):
+    pod_id = _seed_pod()
+    result = invoke(
+        runner, ["update", str(pod_id), "--name", "Renamed", "--text"]
+    )
+    assert f"Updated pod {pod_id}." in result.stdout
+
+
+def test_delete_json(runner):
+    pod_id = _seed_pod()
+    result = invoke(runner, ["delete", str(pod_id), "--yes"])
+    assert _json_payload(result) == {
+        "status": 200,
+        "data": {"deleted": True, "id": pod_id},
+    }
+
+
+def test_delete_is_soft(runner):
+    pod_id = _seed_pod()
+    invoke(runner, ["delete", str(pod_id), "--yes"])
+    result = runner.invoke(pod_cli.cli, ["get", str(pod_id)])
+    assert result.exit_code == 404
+
+
+def test_delete_missing_returns_404(runner):
+    result = runner.invoke(pod_cli.cli, ["delete", "999", "--yes"])
+    assert result.exit_code == 404
+    assert _json_payload(result)["status"] == 404
+
+
+def test_delete_requires_yes_when_not_a_tty(runner):
+    pod_id = _seed_pod()
+    result = runner.invoke(pod_cli.cli, ["delete", str(pod_id)])
+    assert result.exit_code == 2
+    assert _json_payload(result) == {
+        "status": 400,
+        "error": "Confirmation required. Re-run with --yes.",
+    }
+
+
+def test_delete_text_mode(runner):
+    pod_id = _seed_pod()
+    result = invoke(runner, ["delete", str(pod_id), "--yes", "--text"])
+    assert f"Deleted pod {pod_id}." in result.stdout
+    assert "{" not in result.stdout
