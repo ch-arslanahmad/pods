@@ -183,7 +183,7 @@ def test_oauth_without_subcommand_shows_guide(runner):
     result = invoke(runner, ["oauth"])
     assert "pod oauth status" in result.output
     assert "pod oauth rotate claude" in result.output
-    assert "pod revoke chatgpt" in result.output
+    assert "pod oauth revoke chatgpt" in result.output
     assert "claude, chatgpt, gemini" in result.output
 
 
@@ -196,15 +196,16 @@ def test_rotate_without_platform_shows_guide(runner):
 
 
 def test_revoke_without_platform_shows_guide(runner):
-    result = invoke(runner, ["revoke"])
-    assert "Usage: pod revoke <platform>" in result.output
+    result = invoke(runner, ["oauth", "revoke"])
+    assert "Usage: pod oauth revoke [--yes] <platform>" in result.output
     assert "claude, chatgpt, gemini" in result.output
     assert "codes and tokens" in result.output
+    assert "reconnect" in result.output
 
 
 def test_revoke_client_clears_tokens_and_codes(runner):
     _seed_oauth_state()
-    result = invoke(runner, ["revoke", "claude"])
+    result = invoke(runner, ["oauth", "revoke", "claude", "--yes"])
     assert "Revoked" in result.output
 
     conn = sqlite3.connect(database.DB_PATH)
@@ -268,9 +269,21 @@ def test_restore_missing_file_exits_2(runner, tmp_path):
 
 
 def test_revoke_unknown_platform_fails(runner):
-    result = runner.invoke(pod_cli.cli, ["revoke", "nope"])
+    result = runner.invoke(pod_cli.cli, ["oauth", "revoke", "nope", "--yes"])
     assert result.exit_code != 0
     assert "Unknown platform" in result.output
+
+
+def test_revoke_requires_yes_when_not_a_tty(runner):
+    _seed_oauth_state()
+    result = runner.invoke(pod_cli.cli, ["oauth", "revoke", "claude"])
+    assert result.exit_code == 2
+    assert "Confirmation required. Re-run with --yes." in result.stderr
+
+
+def test_top_level_revoke_command_is_gone(runner):
+    result = runner.invoke(pod_cli.cli, ["revoke", "claude"])
+    assert result.exit_code == 2  # unknown command, not the old verb
 
 
 def test_rotate_unknown_platform_fails(runner):
