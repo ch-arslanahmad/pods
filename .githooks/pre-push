@@ -1,4 +1,20 @@
 #!/usr/bin/env sh
 set -e
+# git feeds "<local ref> <local sha> <remote ref> <remote sha>" on stdin before
+# contacting the remote, so it fires even for a no-op "Everything up-to-date"
+# push. Skip the checks unless some ref actually differs.
+zero=$(git hash-object --stdin </dev/null)
+needs_push=0
+while read local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_sha" = "$zero" ]; then
+    continue # deleting a remote ref, nothing to verify
+  fi
+  if [ "$local_sha" != "$remote_sha" ]; then
+    needs_push=1
+  fi
+done
+
+[ "$needs_push" = "1" ] || exit 0
+
 # Full suite is too slow for pre-commit.
 python3 -m pytest -q
