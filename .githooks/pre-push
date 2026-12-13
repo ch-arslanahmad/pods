@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+set -e
+# Full suite is too slow for pre-commit.
+python3 -m pytest -q
