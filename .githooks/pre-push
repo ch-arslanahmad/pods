@@ -6,20 +6,39 @@ set -e
 # push. Skip the checks unless some ref actually differs.
 zero=$(git hash-object --stdin </dev/null)
 needs_push=0
+ui_touched=0
+refs=$(cat)
+# Heredoc rather than a pipe: a pipeline's while runs in a subshell in POSIX sh
+# and would lose needs_push/ui_touched.
 while read local_ref local_sha remote_ref remote_sha; do
   if [ "$local_sha" = "$zero" ]; then
     continue # deleting a remote ref, nothing to verify
   fi
   if [ "$local_sha" != "$remote_sha" ]; then
     needs_push=1
+    # Only pay for lint+build when the pushed range actually touches ui/.
+    # A new remote branch has no range to diff, so be safe and run them.
+    if [ "$remote_sha" = "$zero" ]; then
+      ui_touched=1
+    elif [ -n "$(git diff --name-only "$remote_sha" "$local_sha" -- ui 2>/dev/null)" ]; then
+      ui_touched=1
+    fi
   fi
-done
+done <<REF_LIST
+$refs
+REF_LIST
 
 [ "$needs_push" = "1" ] || exit 0
 
-if [ -f ui/package.json ]; then
-  echo "Running frontend checks..."
-  (cd ui && pnpm lint && pnpm build)
+if [ "$ui_touched" = "1" ] && [ -f ui/package.json ]; then
+  if [ ! -d ui/node_modules ]; then
+    # Installing from a hook would mutate the tree mid-push; provisioning is
+    # setup's job (documented in the setup runbook), CI installs its own.
+    echo "ui checks skipped: ui/node_modules missing (run: cd ui && pnpm install)" >&2
+  else
+    echo "Running frontend checks..."
+    (cd ui && pnpm lint && pnpm build)
+  fi
 fi
 
 # Full suite is too slow for pre-commit.
