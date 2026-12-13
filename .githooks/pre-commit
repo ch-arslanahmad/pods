@@ -4,7 +4,13 @@
 
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
-blocked=$(printf '%s\n' "$staged" | grep -E '(^\.env($|\.)|(credential|secret)[^/]*\.(txt|json|ya?ml|pem)$|\.(db|db-wal|db-shm|pid|log)$)' || true)
+# Nothing staged (empty commit, or amend with only a message change): no code
+# to verify, so skip the suite instead of running it on an unchanged index.
+if [ -z "$staged" ]; then
+  exit 0
+fi
+
+blocked=$(printf '%s\n' "$staged" | grep -iE '(^\.env($|\.)|(credential|secret)[^/]*\.(txt|json|ya?ml|pem)$|\.(db|db-wal|db-shm|pid|log)$)' || true)
 if [ -n "$blocked" ]; then
   echo "Blocked: secrets or runtime artifacts staged:" >&2
   printf '%s\n' "$blocked" >&2
