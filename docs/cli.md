@@ -158,7 +158,7 @@ existing name returns `409`; it does not merge projects.
 The four data-bearing operational commands keep human output as their default.
 Use `--json` to get one envelope with `status` and `data`:
 
-- `pod status --json` returns server state, source, pod count, tunnel URL, and
+- `pod status --json` returns server state, source, pod/project counts, tunnel URL, and
   OAuth client status.
 - `pod oauth status --json` and its `pod oauth list --json` alias return client
   status rows. JSON keeps the stored expiration timestamp; human output shows
@@ -166,6 +166,15 @@ Use `--json` to get one envelope with `status` and `data`:
 - `pod tunnel list --json` returns provider installation and running state.
 - `pod tunnel status --json` returns active tunnels. When none are running,
   `data` contains `{"running": false, "tunnels": []}`.
+- `pod status` does not infer a listener port when the server is running; it
+  shows the configured API URL and source instead.
+- `pod tunnel stop` reports stopped providers separately from providers that
+  were not running or were not started by Pods. Stop is limited to recorded
+  Pods-owned ngrok processes and the recorded Tailscale Funnel port.
+- `pod tunnel setup` configures provider credentials or checks readiness; it
+  does not start a tunnel. Use `pod tunnel start` to expose the server.
+- Provider command forms (`pod tunnel ngrok ...` and
+  `pod tunnel tailscale ...`) delegate to the top-level tunnel commands.
 
 All other operational commands stay human-only, including `doctor`, backup and
 restore, migration, completion, server management, tunnel start/stop/setup,
