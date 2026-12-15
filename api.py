@@ -147,13 +147,10 @@ async def create_pod(body: PodCreate) -> JSONResponse:
 @router.patch("/api/pods/{pod_id}", summary="Update an existing pod")
 async def update_pod(pod_id: int, body: PodUpdate) -> JSONResponse:
     try:
-        result = db.update_pod(
-            pod_id=pod_id,
-            pod_name=body.pod_name,
-            content=body.content,
-            project=body.project,
-            category=body.category,
-        )
+        fields = body.model_dump(exclude_unset=True)
+        if "project" in fields and fields["project"] is None:
+            fields["project"] = ""
+        result = db.update_pod(pod_id=pod_id, **fields)
         if result is None:
             return _error("Not found", 404)
         return _json(result)

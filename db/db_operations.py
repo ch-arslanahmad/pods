@@ -188,9 +188,8 @@ def update_pod(
     category: str | None = None,
 ) -> dict | None:
 
-    if not any([pod_name, content, project, category]):
-        print(f"Nothing to update for pod_id {pod_id}")
-        return None  # nothing to update
+    if all(value is None for value in (pod_name, content, project, category)):
+        return None
 
     conn = db.get_connection()
     cursor = conn.cursor()
@@ -206,7 +205,7 @@ def update_pod(
         params.append(content)
     if project is not None:
         fields.append("project = ?")
-        params.append(project)
+        params.append(None if project == "" else project)
     if category is not None:
         fields.append("category = ?")
         params.append(category)
