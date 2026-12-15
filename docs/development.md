@@ -26,6 +26,9 @@ python3 server.py --http
 
 Starts the server on `http://0.0.0.0:8000` with SSE + REST API. Connect Claude
 Web at `http://localhost:8000/sse`.
+The FastAPI REST layer serves generated OpenAPI at
+`http://localhost:8000/api/openapi.json` and interactive docs at
+`http://localhost:8000/docs`.
 
 Options:
 
