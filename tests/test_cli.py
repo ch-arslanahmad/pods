@@ -16,6 +16,7 @@ from click.testing import CliRunner
 
 import cli_transport
 import tunnel
+from auth import cli as auth_cli
 from db import database, db_operations as db_ops, migrate
 
 POD_PATH = Path(__file__).resolve().parent.parent / "pod"
@@ -150,6 +151,82 @@ def test_status_has_no_ansi_codes_when_piped(runner):
     assert "\x1b[" not in result.stdout
 
 
+def test_status_json_is_one_object(runner):
+    result = invoke(runner, ["status", "--json"])
+
+    payload = json.loads(result.stdout)
+    assert payload["status"] == 200
+    assert payload["data"]["source"] == "local-db"
+    assert payload["data"]["pod_count"] == 0
+    assert payload["data"]["server"]["running"] is False
+
+
+def test_tunnel_list_json_is_one_object(runner, monkeypatch):
+    ngrok = tunnel.PROVIDERS["ngrok"]
+    tailscale = tunnel.PROVIDERS["tailscale"]
+    monkeypatch.setattr(ngrok, "get_url", lambda: "https://ngrok.example")
+    monkeypatch.setattr(ngrok, "is_installed", lambda: True)
+    monkeypatch.setattr(ngrok, "get_token", lambda: "configured")
+    monkeypatch.setattr(tailscale, "get_url", lambda: None)
+    monkeypatch.setattr(tailscale, "is_installed", lambda: False)
+
+    result = invoke(runner, ["tunnel", "list", "--json"])
+
+    assert json.loads(result.stdout) == {
+        "status": 200,
+        "data": {
+            "providers": [
+                {
+                    "name": "ngrok",
+                    "installed": True,
+                    "status": "installed (configured)",
+                    "running": True,
+                    "url": "https://ngrok.example",
+                },
+                {
+                    "name": "tailscale",
+                    "installed": False,
+                    "status": "not installed",
+                    "running": False,
+                    "url": None,
+                },
+            ]
+        },
+    }
+
+
+def test_tunnel_status_json_has_same_shape_when_running_or_stopped(
+    runner, monkeypatch
+):
+    ngrok = tunnel.PROVIDERS["ngrok"]
+    tailscale = tunnel.PROVIDERS["tailscale"]
+    monkeypatch.setattr(ngrok, "get_url", lambda: None)
+    monkeypatch.setattr(tailscale, "get_url", lambda: None)
+
+    stopped = invoke(runner, ["tunnel", "status", "--json"])
+    assert json.loads(stopped.stdout) == {
+        "status": 200,
+        "data": {"running": False, "tunnels": []},
+    }
+
+    monkeypatch.setattr(ngrok, "get_url", lambda: "https://ngrok.example")
+    running = invoke(runner, ["tunnel", "status", "--json"])
+    assert json.loads(running.stdout) == {
+        "status": 200,
+        "data": {
+            "running": True,
+            "tunnels": [
+                {
+                    "provider": "ngrok",
+                    "url": "https://ngrok.example",
+                    "connector_url": "https://ngrok.example/mcp",
+                    "oauth": "Managed by pods (OAuth 2.1)",
+                }
+            ],
+        },
+    }
+
+
 def test_doctor(runner):
     result = invoke(runner, ["doctor"])
     # exit 0 either way — doctor reports issues instead of failing
@@ -200,6 +277,38 @@ def test_oauth_status_lists_clients(runner):
     assert "Not connected" in result.output
 
 
+def test_oauth_status_json_and_list_alias(runner):
+    status = invoke(runner, ["oauth", "status", "--json"])
+    listed = invoke(runner, ["oauth", "list", "--json"])
+
+    payload = json.loads(status.stdout)
+    assert payload["status"] == 200
+    assert {client["client_id"] for client in payload["data"]} == {
+        "claude",
+        "chatgpt",
+        "gemini",
+    }
+    assert json.loads(listed.stdout) == payload
+
+
+def test_oauth_status_is_colored_and_formats_expiry_date(runner):
+    _seed_oauth_state()
+    conn = sqlite3.connect(database.DB_PATH)
+    conn.execute(
+        "UPDATE as_tokens SET expires_at = ? WHERE client_id = 'claude'",
+        ("2030-12-31T23:59:59+00:00",),
+    )
+    conn.commit()
+    conn.close()
+
+    result = runner.invoke(pod_cli.cli, ["oauth", "status"], color=True)
+
+    assert result.exit_code == 0
+    assert "2030-12-31" in result.stdout
+    assert "2030-12-31T23:59:59" not in result.stdout
+    assert "\x1b[" in result.stdout
+
+
 def test_oauth_without_subcommand_shows_guide(runner):
     result = invoke(runner, ["oauth"])
     assert "pod oauth status" in result.output
@@ -210,7 +319,7 @@ def test_oauth_without_subcommand_shows_guide(runner):
 
 def test_rotate_without_platform_shows_guide(runner):
     result = invoke(runner, ["oauth", "rotate"])
-    assert "Usage: pod oauth rotate <platform>" in result.output
+    assert "Usage: pod oauth rotate [--yes] <platform>" in result.output
     assert "claude, chatgpt, gemini" in result.output
     assert "printed once" in result.output
     assert "reconnect" in result.output
@@ -222,6 +331,73 @@ def test_revoke_without_platform_shows_guide(runner):
     assert "claude, chatgpt, gemini" in result.output
     assert "codes and tokens" in result.output
     assert "reconnect" in result.output
+
+
+def test_oauth_rotate_requires_yes_when_non_interactive(runner):
+    _seed_oauth_state()
+    conn = sqlite3.connect(database.DB_PATH)
+    old_hash = conn.execute(
+        "SELECT client_secret_hash FROM as_clients WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    conn.close()
+
+    result = runner.invoke(pod_cli.cli, ["oauth", "rotate", "claude"])
+
+    assert result.exit_code == 2
+    assert "Confirmation required. Re-run with --yes." in result.stderr
+    conn = sqlite3.connect(database.DB_PATH)
+    new_hash = conn.execute(
+        "SELECT client_secret_hash FROM as_clients WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    conn.close()
+    assert new_hash == old_hash
+
+
+@pytest.mark.parametrize(
+    ("command", "expected_text"),
+    [
+        (
+            ["oauth", "rotate", "claude"],
+            "Rotating Claude Web will replace its secret",
+        ),
+        (
+            ["oauth", "revoke", "claude"],
+            "Revoking Claude Web will delete pending codes and revoke all tokens",
+        ),
+    ],
+)
+def test_oauth_mutations_explain_effect_and_allow_cancel(
+    runner, monkeypatch, command, expected_text
+):
+    _seed_oauth_state()
+    prompts = []
+    fake_sys = type(
+        "FakeSys",
+        (),
+        {
+            "stdin": type(
+                "FakeStdin", (), {"isatty": lambda _self: True}
+            )()
+        },
+    )()
+    monkeypatch.setattr(auth_cli, "sys", fake_sys)
+    monkeypatch.setattr(
+        auth_cli.click,
+        "confirm",
+        lambda message, **_kwargs: prompts.append(message) or False,
+    )
+
+    result = runner.invoke(pod_cli.cli, command)
+
+    assert result.exit_code == 0
+    assert "Cancelled." in result.stdout
+    assert prompts and expected_text in prompts[0]
+    conn = sqlite3.connect(database.DB_PATH)
+    revoked = conn.execute(
+        "SELECT revoked FROM as_tokens WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    conn.close()
+    assert revoked == 0
 
 
 def test_revoke_client_clears_tokens_and_codes(runner):
@@ -249,7 +425,7 @@ def test_oauth_rotate_prints_secret_once_and_revokes(runner):
     ).fetchone()[0]
     conn.close()
 
-    result = invoke(runner, ["oauth", "rotate", "claude"])
+    result = invoke(runner, ["oauth", "rotate", "claude", "--yes"])
     lines = result.output.splitlines()
     marker = next(i for i, line in enumerate(lines) if "shown once" in line)
     secret = lines[marker + 1].strip()
@@ -310,7 +486,29 @@ def test_top_level_revoke_command_is_gone(runner):
 def test_rotate_unknown_platform_fails(runner):
     result = runner.invoke(pod_cli.cli, ["oauth", "rotate", "nope"])
     assert result.exit_code != 0
-    assert "Unknown platform" in result.output
+    assert "Unknown platform" in result.stderr
+
+
+def test_add_help_lists_required_fields_options_and_example(runner):
+    result = invoke(runner, ["add", "--help"])
+
+    for option in ("--name", "--category", "--content", "--project", "--text"):
+        assert option in result.stdout
+    assert "Required: name, category, and content." in result.stdout
+    assert "Optional: project." in result.stdout
+    assert "Example:" in result.stdout
+    assert "pod add --name" in result.stdout
+
+
+def test_add_missing_option_value_uses_json_contract(runner):
+    result = runner.invoke(pod_cli.cli, ["add", "--name"])
+
+    assert result.exit_code == 2
+    assert json.loads(result.stdout) == {
+        "status": 400,
+        "source": "local-db",
+        "error": "Option '--name' requires an argument.",
+    }
 
 
 # --- core commands: JSON-first contract --------------------------------------
