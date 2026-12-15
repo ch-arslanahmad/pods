@@ -349,7 +349,12 @@ def find(query, category, project, created_after, created_before, limit, offset,
 @click.option("--project", help="Optional project name.")
 @click.option("--content", help="Required pod content.")
 @click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
-@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+@click.option(
+    "--json",
+    "as_json",
+    is_flag=True,
+    help="Deprecated: JSON is the default; use --text for human output.",
+)
 def add(pod_name, category, project, content, as_text, as_json):
     """Create a pod (prompts for missing required fields)."""
     transport = cli_transport.CLITransport()
