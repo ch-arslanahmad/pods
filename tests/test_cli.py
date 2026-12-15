@@ -6,12 +6,15 @@ import importlib.util
 import json
 import re
 import sqlite3
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 
+import cli_transport
 import tunnel
 from db import database, db_operations as db_ops, migrate
 
@@ -34,6 +37,7 @@ pod_cli = _load_pod_module()
 def runner(tmp_path, monkeypatch) -> CliRunner:
     db_path = tmp_path / "pods.db"
     monkeypatch.setattr(database, "DB_PATH", db_path)
+    monkeypatch.setattr(cli_transport, "API_BASE_URL", "http://127.0.0.1:1")
     # keep `status`/`restore` hermetic: no real PID file, no tunnel probing
     monkeypatch.setattr(pod_cli, "PID_FILE", tmp_path / "pod.pid")
     monkeypatch.setattr(tunnel, "get_tunnel_url", lambda: None)
@@ -104,6 +108,8 @@ def test_completion(runner, monkeypatch):
 def test_status(runner):
     result = invoke(runner, ["status"])
     assert "Server" in result.output
+    assert "Source" in result.stdout
+    assert "local DB (fallback)" in result.stdout
     assert "Remote access" in result.stdout
     assert "Tunnel" in result.stdout
 
@@ -346,6 +352,7 @@ def test_find_text_opt_out(runner):
     _seed_pod(name="Alpha")
     result = invoke(runner, ["find", "--text"])
     assert "[1] Alpha (workspace, pods)" in result.stdout
+    assert "via local DB · server down" in result.stdout
     assert "{" not in result.stdout
 
 
@@ -359,7 +366,11 @@ def test_find_query_matches_content_via_fts(runner):
 
 def test_find_no_results_json(runner):
     result = invoke(runner, ["find"])
-    assert _json_payload(result) == {"status": 200, "data": []}
+    assert _json_payload(result) == {
+        "status": 200,
+        "source": "local-db",
+        "data": [],
+    }
 
 
 def test_find_no_results_text(runner):
@@ -429,6 +440,7 @@ def test_add_rejects_empty_required_field(runner):
     assert result.exit_code == 2
     payload = _json_payload(result)
     assert payload["status"] == 400
+    assert payload["source"] == "local-db"
     assert payload["error"] == "Name is required. Pass it as a flag."
 
 
@@ -437,6 +449,7 @@ def test_add_requires_category(runner):
     assert result.exit_code == 2
     assert _json_payload(result) == {
         "status": 400,
+        "source": "local-db",
         "error": "Category is required. Pass it as a flag.",
     }
 
@@ -448,6 +461,7 @@ def test_add_requires_content(runner):
     assert result.exit_code == 2
     assert _json_payload(result) == {
         "status": 400,
+        "source": "local-db",
         "error": "Content is required. Pass it as a flag.",
     }
 
@@ -461,6 +475,7 @@ def test_add_full_contract_stores_project(runner):
     assert payload["status"] == 201
     assert payload["data"]["project"] == "p"
     assert db_ops.get_pod(payload["data"]["id"])["project"] == "p"
+    assert db_ops.get_project("p") == {"name": "p", "pod_count": 1}
 
 
 def test_get_json_found(runner):
@@ -473,13 +488,17 @@ def test_get_json_found(runner):
 
 def test_get_missing_returns_404_envelope(runner):
     result = runner.invoke(pod_cli.cli, ["get", "999"])
-    assert result.exit_code == 404
-    assert _json_payload(result) == {"status": 404, "error": "Pod 999 not found."}
+    assert result.exit_code == 148
+    assert _json_payload(result) == {
+        "status": 404,
+        "source": "local-db",
+        "error": "Pod 999 not found.",
+    }
 
 
 def test_get_missing_text_error_goes_to_stderr(runner):
     result = runner.invoke(pod_cli.cli, ["get", "999", "--text"])
-    assert result.exit_code == 404
+    assert result.exit_code == 148
     assert "Error: Pod 999 not found." in result.stderr
 
 
@@ -493,16 +512,21 @@ def test_update_json(runner):
 
 def test_update_missing_returns_404(runner):
     result = runner.invoke(pod_cli.cli, ["update", "999", "--content", "x"])
-    assert result.exit_code == 404
-    assert _json_payload(result)["status"] == 404
+    assert result.exit_code == 148
+    assert _json_payload(result) == {
+        "status": 404,
+        "source": "local-db",
+        "error": "Pod 999 not found.",
+    }
 
 
 def test_update_without_fields_returns_422(runner):
     pod_id = _seed_pod()
     result = runner.invoke(pod_cli.cli, ["update", str(pod_id)])
-    assert result.exit_code == 422
+    assert result.exit_code == 166
     payload = _json_payload(result)
     assert payload["status"] == 422
+    assert payload["source"] == "local-db"
     assert payload["error"] == (
         "No fields to update. Pass --name/--category/--project/--content."
     )
@@ -521,6 +545,7 @@ def test_delete_json(runner):
     result = invoke(runner, ["delete", str(pod_id), "--yes"])
     assert _json_payload(result) == {
         "status": 200,
+        "source": "local-db",
         "data": {"deleted": True, "id": pod_id},
     }
 
@@ -529,13 +554,17 @@ def test_delete_is_soft(runner):
     pod_id = _seed_pod()
     invoke(runner, ["delete", str(pod_id), "--yes"])
     result = runner.invoke(pod_cli.cli, ["get", str(pod_id)])
-    assert result.exit_code == 404
+    assert result.exit_code == 148
 
 
 def test_delete_missing_returns_404(runner):
     result = runner.invoke(pod_cli.cli, ["delete", "999", "--yes"])
-    assert result.exit_code == 404
-    assert _json_payload(result)["status"] == 404
+    assert result.exit_code == 148
+    assert _json_payload(result) == {
+        "status": 404,
+        "source": "local-db",
+        "error": "Pod 999 not found.",
+    }
 
 
 def test_delete_requires_yes_when_not_a_tty(runner):
@@ -544,6 +573,7 @@ def test_delete_requires_yes_when_not_a_tty(runner):
     assert result.exit_code == 2
     assert _json_payload(result) == {
         "status": 400,
+        "source": "local-db",
         "error": "Confirmation required. Re-run with --yes.",
     }
 
@@ -553,3 +583,114 @@ def test_delete_text_mode(runner):
     result = invoke(runner, ["delete", str(pod_id), "--yes", "--text"])
     assert f"Deleted pod {pod_id}." in result.stdout
     assert "{" not in result.stdout
+
+
+def test_projects_lists_formatted_and_plain_with_source(runner):
+    _seed_pod(name="Alpha", project="pods")
+    db_ops.create_project("empty")
+
+    formatted = invoke(runner, ["projects"])
+    assert "Project" in formatted.stdout
+    assert "empty" in formatted.stdout
+    assert "1 pod" in formatted.stdout
+    assert "0 pods" in formatted.stdout
+    assert "via local DB · server down" in formatted.stdout
+    assert "{" not in formatted.stdout
+
+    plain = invoke(runner, ["projects", "--text"])
+    assert "empty\t0" in plain.stdout
+    assert "pods\t1" in plain.stdout
+    assert "\x1b[" not in plain.stdout
+
+
+def test_projects_create_returns_pure_json_and_creates_empty_project(runner):
+    result = runner.invoke(pod_cli.cli, ["projects", "create", "empty"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload == {
+        "status": 201,
+        "source": "local-db",
+        "data": {"name": "empty", "pod_count": 0},
+    }
+    assert "warning: server unreachable, using local DB" in result.stderr
+    assert db_ops.get_project("empty") == {"name": "empty", "pod_count": 0}
+
+
+def test_projects_rename_updates_assigned_pods_and_returns_json(runner):
+    pod_id = _seed_pod(project="old")
+
+    result = runner.invoke(pod_cli.cli, ["projects", "rename", "old", "new"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {
+        "status": 200,
+        "source": "local-db",
+        "data": {"name": "new", "pod_count": 1},
+    }
+    assert db_ops.get_pod(pod_id)["project"] == "new"
+
+
+def test_projects_errors_use_rest_status_exit_mapping(runner):
+    db_ops.create_project("taken")
+
+    duplicate = runner.invoke(pod_cli.cli, ["projects", "create", "taken"])
+    assert duplicate.exit_code == 153
+    assert _json_payload(duplicate) == {
+        "status": 409,
+        "source": "local-db",
+        "error": "Project already exists",
+    }
+
+    missing = runner.invoke(pod_cli.cli, ["projects", "rename", "missing", "new"])
+    assert missing.exit_code == 148
+    assert _json_payload(missing) == {
+        "status": 404,
+        "source": "local-db",
+        "error": "Project missing not found.",
+    }
+
+
+def test_real_process_exit_codes_match_status_mapping(tmp_path):
+    db_path = tmp_path / "subprocess-pods.db"
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    migrate.run(connection=conn)
+    conn.execute("INSERT INTO projects (name) VALUES ('taken')")
+    conn.execute(
+        "INSERT INTO pods (pod_name, content, category) VALUES ('existing', 'x', 'c')"
+    )
+    conn.commit()
+    conn.close()
+
+    script = """
+import importlib.machinery
+import importlib.util
+import sys
+from pathlib import Path
+from db import database
+database.DB_PATH = Path(sys.argv[1])
+import cli_transport
+cli_transport.API_BASE_URL = "http://127.0.0.1:1"
+pod_path = Path.cwd() / "pod"
+loader = importlib.machinery.SourceFileLoader("pod_cli_subprocess", str(pod_path))
+spec = importlib.util.spec_from_loader("pod_cli_subprocess", loader)
+module = importlib.util.module_from_spec(spec)
+loader.exec_module(module)
+module.cli.main(args=sys.argv[2:], prog_name="pod", standalone_mode=True)
+"""
+    cases = [
+        (["get", "999"], 148, 404),
+        (["projects", "create", "taken"], 153, 409),
+        (["update", "1"], 166, 422),
+    ]
+    for args, exit_code, status in cases:
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(db_path), *args],
+            cwd=POD_PATH.parent,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == exit_code, (args, result.stdout, result.stderr)
+        assert json.loads(result.stdout)["status"] == status
