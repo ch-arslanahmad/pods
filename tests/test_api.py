@@ -56,6 +56,16 @@ def test_ping(client):
     assert res.json() == {"success": True, "data": "pong"}
 
 
+def test_list_projectless_pods_with_pagination(client):
+    projectless = make_pod(client, project=None)
+    make_pod(client, project="assigned")
+    response = client.get("/api/pods", params={"projectless": "true", "size": 1})
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["totalElements"] == 1
+    assert [pod["id"] for pod in data["items"]] == [projectless["id"]]
+
+
 # --- /api/pods (GET + POST) -------------------------------------------------
 
 

@@ -100,6 +100,7 @@ def _pod_filter_sql(
     project: str | None,
     created_after: str | None,
     created_before: str | None,
+    projectless: bool = False,
 ) -> tuple[str, list]:
     if query:
         sql = (
@@ -117,6 +118,8 @@ def _pod_filter_sql(
     if project:
         sql += " AND p.project = ?"
         params.append(project)
+    if projectless:
+        sql += " AND p.project IS NULL"
     if created_after:
         sql += " AND date(p.created_at) >= date(?)"
         params.append(created_after)
@@ -137,6 +140,7 @@ def find_pods(
     created_before: str | None = None,
     sort_by: str = "created_at",
     sort_order: str = "desc",
+    projectless: bool = False,
 ) -> list[dict]:
     sort_columns = {
         "created_at": "created_at",
@@ -147,7 +151,7 @@ def find_pods(
     sort_direction = "ASC" if sort_order.lower() == "asc" else "DESC"
 
     base, params = _pod_filter_sql(
-        query, category, project, created_after, created_before
+        query, category, project, created_after, created_before, projectless
     )
     cursor = db.get_connection().cursor()
     cursor.execute(
@@ -163,9 +167,10 @@ def count_pods(
     project: str | None = None,
     created_after: str | None = None,
     created_before: str | None = None,
+    projectless: bool = False,
 ) -> int:
     base, params = _pod_filter_sql(
-        query, category, project, created_after, created_before
+        query, category, project, created_after, created_before, projectless
     )
     cursor = db.get_connection().cursor()
     cursor.execute(f"SELECT COUNT(*){base}", params)

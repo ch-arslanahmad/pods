@@ -90,6 +90,7 @@ async def list_pods(
     query: str | None = None,
     category: str | None = None,
     project: str | None = None,
+    projectless: bool = False,
     limit: int = 50,
     offset: int = 0,
     page: int | None = None,
@@ -108,6 +109,7 @@ async def list_pods(
         "query": query,
         "category": category,
         "project": project,
+        "projectless": projectless,
         "created_after": created_after,
         "created_before": created_before,
     }
