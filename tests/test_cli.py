@@ -219,6 +219,17 @@ def test_provider_commands_are_strict_aliases(runner, monkeypatch):
     result = invoke(runner, ["tunnel", "ngrok", "stop"])
     assert calls == []
     assert "Not running" in result.stdout
+    payload = invoke(runner, ["tunnel", "ngrok", "status", "--json"])
+    assert json.loads(payload.stdout)["data"] == {"running": False, "tunnels": []}
+
+
+def test_tunnel_stop_reports_actual_transition(runner, monkeypatch):
+    provider = tunnel.PROVIDERS["ngrok"]
+    urls = iter(["https://ngrok.example", None])
+    monkeypatch.setattr(provider, "get_url", lambda: next(urls))
+    monkeypatch.setattr(provider, "stop", lambda: True)
+    result = invoke(runner, ["tunnel", "stop", "ngrok"])
+    assert "Stopped: ngrok." in result.stdout
 
 
 def test_status_pod_count_survives_missing_schema(runner, tmp_path, monkeypatch):
@@ -246,6 +257,8 @@ def test_status_json_is_one_object(runner, monkeypatch):
     assert payload["status"] == 200
     assert payload["data"]["source"] == "local-db"
     assert payload["data"]["pod_count"] == 0
+    assert payload["data"]["project_count"] == 0
+    assert payload["data"]["non_project_pod_count"] == 0
     assert payload["data"]["server"]["running"] is False
 
 

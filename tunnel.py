@@ -753,9 +753,10 @@ def register(cli):
         def p_stop() -> None:
             click.get_current_context().invoke(stop, provider=name)
 
-        @prov_group.command(name="status", help=f"Show {name} tunnel status.")
-        def p_status() -> None:
-            click.get_current_context().invoke(status, as_json=False)
+        @prov_group.command(name="status", help="Alias for 'pod tunnel status'.")
+        @click.option("--json", "as_json", is_flag=True, help="Output status as JSON.")
+        def p_status(as_json: bool) -> None:
+            click.get_current_context().invoke(status, as_json=as_json)
 
         @prov_group.command(name="setup", help=f"Setup {name} configuration.")
         def p_setup() -> None:
