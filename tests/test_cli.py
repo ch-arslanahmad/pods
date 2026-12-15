@@ -886,7 +886,7 @@ def test_interactive_cancellation_is_consistent(runner, monkeypatch, command, ex
 
 
 @pytest.mark.parametrize("field,input_value", [
-    ("Name", "   \n"), ("Category", "valid\n   \n"),
+    ("Name", "\n"), ("Name", "   \n"), ("Category", "valid\n   \n"),
     ("Content", "valid\nvalid\n   \n"),
 ])
 def test_add_prompt_rejects_whitespace(runner, monkeypatch, field, input_value):
@@ -896,6 +896,18 @@ def test_add_prompt_rejects_whitespace(runner, monkeypatch, field, input_value):
     result = runner.invoke(pod_cli.cli, ["add"], input=input_value)
     assert result.exit_code == 2
     assert field in json.loads(result.stdout)["error"]
+
+
+@pytest.mark.parametrize("input_value", ["   \n", "\n   \n", "\n\n\n   \n"])
+def test_update_prompt_rejects_whitespace(runner, monkeypatch, input_value):
+    from types import SimpleNamespace
+
+    pod_id = _seed_pod()
+    monkeypatch.setattr(pod_cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+    result = runner.invoke(pod_cli.cli, ["update", str(pod_id)], input=input_value)
+    assert result.exit_code == 2
+    assert json.loads(result.stdout)["status"] == 400
+    assert db_ops.get_pod(pod_id)["pod_name"] == "Alpha"
 
 
 def test_delete_confirmation_uses_stderr(runner, monkeypatch):

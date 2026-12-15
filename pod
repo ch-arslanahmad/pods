@@ -211,17 +211,29 @@ def _emit_error(
 def _prompt_required(
     label: str, as_text: bool, transport: cli_transport.CLITransport
 ) -> str:
+    if not sys.stdin.isatty():
+        _emit_error(400, f"{label} is required. Pass it as a flag.", as_text, transport)
     try:
-        return click.prompt(label, type=str).strip()
+        value = click.prompt(label, type=str, default="", show_default=False, err=True).strip()
     except click.Abort:
         # EOF/Ctrl-C on a prompt: fail as JSON, never "Aborted!" prose
         _emit_error(
             400, f"{label} is required. Pass it as a flag.", as_text, transport
         )
+    return _validate_required(label, value, as_text, transport)
 
 
-def _prompt_optional(label: str, as_text: bool, default: str | None = None) -> str | None:
-    value = click.prompt(label, default=default or "", show_default=bool(default), type=str)
+def _validate_required(label, value, as_text, transport):
+    if value is not None and not value.strip():
+        _emit_error(400, f"{label} is required. Pass it as a flag.", as_text, transport)
+    return value
+
+
+def _prompt_optional(label: str, as_text: bool, transport, default: str | None = None) -> str | None:
+    try:
+        value = click.prompt(label, default=default or "", show_default=bool(default), type=str, err=True)
+    except click.Abort:
+        _emit_error(400, f"{label} prompt cancelled.", as_text, transport)
     value = value.strip()
     return value or None
 
@@ -358,6 +370,8 @@ def find(query, category, project, created_after, created_before, limit, offset,
 def add(pod_name, category, project, content, as_text, as_json):
     """Create a pod (prompts for missing required fields)."""
     transport = cli_transport.CLITransport()
+    for label, value in (("Name", pod_name), ("Category", category), ("Content", content)):
+        _validate_required(label, value, as_text, transport)
     if pod_name is None:
         pod_name = _prompt_required("Name", as_text, transport)
     if category is None:
@@ -365,7 +379,7 @@ def add(pod_name, category, project, content, as_text, as_json):
     if content is None:
         content = _prompt_required("Content", as_text, transport)
     if project is None and sys.stdin.isatty():
-        project = _prompt_optional("Project (optional)", as_text)
+        project = _prompt_optional("Project (optional)", as_text, transport)
     try:
         status, pod = transport.create_pod(
             pod_name=pod_name,
@@ -422,7 +436,8 @@ def update(pod_id, pod_name, category, project, content, as_text, as_json):
     if existing is None:
         _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
 
-    if pod_name is None and category is None and project is None and content is None:
+    interactive = pod_name is None and category is None and project is None and content is None
+    if interactive:
         if not sys.stdin.isatty():
             _emit_error(
                 422,
@@ -430,10 +445,15 @@ def update(pod_id, pod_name, category, project, content, as_text, as_json):
                 as_text,
                 transport,
             )
-        pod_name = _prompt_optional("Name", as_text, existing["pod_name"])
-        category = _prompt_optional("Category", as_text, existing["category"])
-        project = _prompt_optional("Project", as_text, existing.get("project"))
-        content = _prompt_optional("Content", as_text, existing.get("content"))
+        pod_name = _prompt_optional("Name", as_text, transport, existing["pod_name"])
+        category = _prompt_optional("Category", as_text, transport, existing["category"])
+        project = _prompt_optional("Project", as_text, transport, existing.get("project"))
+        content = _prompt_optional("Content", as_text, transport, existing.get("content"))
+        for label, value in (("Name", pod_name), ("Category", category), ("Content", content)):
+            _validate_required(label, value or "", as_text, transport)
+
+    for label, value in (("Name", pod_name), ("Category", category), ("Content", content)):
+        _validate_required(label, value, as_text, transport)
 
     try:
         status, updated = transport.update_pod(
@@ -449,6 +469,16 @@ def update(pod_id, pod_name, category, project, content, as_text, as_json):
         _emit_error(500, f"Update failed: {e}", as_text, transport)
     if updated is None:
         _emit_error(422, "No fields to update.", as_text, transport)
+    if interactive:
+        changes = [(key, existing.get(key), updated.get(key)) for key in
+                   ("pod_name", "category", "project", "content")
+                   if existing.get(key) != updated.get(key)]
+        if changes:
+            click.echo("Changed:", err=True)
+            for key, before, after in changes:
+                click.echo(f"  {key}: {before!r} -> {after!r}", err=True)
+        else:
+            click.echo("No fields changed.", err=True)
     if as_text:
         click.echo(f"Updated pod {pod_id}.")
         _print_source_line(transport)
@@ -475,7 +505,10 @@ def delete(pod_id, yes, as_text, as_json):
             _emit_error(
                 400, "Confirmation required. Re-run with --yes.", as_text, transport
             )
-        confirmed = click.confirm(f"Delete pod {pod_id} '{pod['pod_name']}'?", default=False)
+        try:
+            confirmed = click.confirm(f"Delete pod {pod_id} '{pod['pod_name']}'?", default=False, err=True)
+        except click.Abort:
+            _emit_error(400, "Confirmation cancelled.", as_text, transport)
         if not confirmed:
             if as_text:
                 click.echo("Cancelled.")
