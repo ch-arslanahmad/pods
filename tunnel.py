@@ -542,49 +542,100 @@ def register(cli):
             )
 
     @tunnel.command(name="list")
-    def list_cmd() -> None:
+    @click.option("--json", "as_json", is_flag=True, help="Output providers as JSON.")
+    def list_cmd(as_json: bool) -> None:
         """List all supported tunnel providers and their current status."""
-        click.echo("Tunnel Providers:")
+        providers = []
         for name, p in PROVIDERS.items():
             url = p.get_url()
             installed = p.is_installed() or (url is not None)
             if installed:
                 if isinstance(p, TailscaleTunnel):
-                    status_detail = (
+                    installation_status = (
                         "installed (logged in)"
                         if p.is_logged_in()
                         else "installed (needs login)"
                     )
                 elif isinstance(p, NgrokTunnel):
-                    status_detail = (
+                    installation_status = (
                         "installed (configured)"
                         if p.get_token()
                         else "installed (no token)"
                     )
                 else:
-                    status_detail = "installed"
-                inst_str = click.style(status_detail, fg="green")
+                    installation_status = "installed"
             else:
-                inst_str = click.style("not installed", fg="bright_black")
-            if url:
-                state_str = click.style(f"running ({url})", fg="green")
+                installation_status = "not installed"
+            providers.append(
+                {
+                    "name": name,
+                    "installed": installed,
+                    "status": installation_status,
+                    "running": url is not None,
+                    "url": url,
+                }
+            )
+
+        if as_json:
+            click.echo(
+                json.dumps(
+                    {"status": 200, "data": {"providers": providers}},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return
+
+        click.echo("Tunnel Providers:")
+        for provider in providers:
+            inst_str = click.style(
+                provider["status"],
+                fg="green" if provider["installed"] else "bright_black",
+            )
+            if provider["running"]:
+                state_str = click.style(
+                    f"running ({provider['url']})", fg="green"
+                )
             else:
                 state_str = click.style("stopped", fg="yellow")
-            click.echo(f"  {name:<12} [{inst_str}] : {state_str}")
+            click.echo(f"  {provider['name']:<12} [{inst_str}] : {state_str}")
 
     @tunnel.command()
-    def status() -> None:
+    @click.option("--json", "as_json", is_flag=True, help="Output status as JSON.")
+    def status(as_json: bool) -> None:
         """Show status of active tunnels across all providers."""
-        found = False
+        tunnels = []
         for name, p in PROVIDERS.items():
             url = p.get_url()
             if url:
-                click.secho(f"Tunnel [{name}]: {url}", fg="green")
-                click.echo(f"Connector URL:  {url}/mcp")
-                click.echo("OAuth:          Managed by pods (OAuth 2.1)\n")
-                found = True
+                tunnels.append(
+                    {
+                        "provider": name,
+                        "url": url,
+                        "connector_url": f"{url}/mcp",
+                        "oauth": "Managed by pods (OAuth 2.1)",
+                    }
+                )
 
-        if not found:
+        if as_json:
+            click.echo(
+                json.dumps(
+                    {
+                        "status": 200,
+                        "data": {"running": bool(tunnels), "tunnels": tunnels},
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return
+
+        for item in tunnels:
+            click.secho(f"Tunnel [{item['provider']}]: {item['url']}", fg="green")
+            click.echo(f"Connector URL: {item['url']}/mcp")
+            click.echo("OAuth:          Managed by pods (OAuth 2.1)\n")
+
+        if not tunnels:
             click.secho("No tunnel running.", fg="red")
 
     def _attach_provider_group(name: str, prov: TunnelProvider) -> None:
