@@ -383,6 +383,10 @@ def test_api_routes_require_no_token(client):
     assert client.get("/api/pods").status_code == 200
 
 
+def test_oauth_routes_remain_mounted_on_api_app(client):
+    assert client.get("/.well-known/oauth-authorization-server").status_code == 200
+
+
 def test_mcp_rejects_missing_token(client):
     res = client.get("/mcp")
     assert res.status_code == 401
