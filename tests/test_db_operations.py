@@ -66,6 +66,57 @@ def test_find_category_and_project_filters(pods_db):
     assert [p["pod_name"] for p in combined] == ["a"]
 
 
+def test_project_assignments_create_project_entities(pods_db):
+    pod_id = db_operations.create_pod("a", "x", "proj-1", "cat-a")
+    assert db_operations.list_projects() == ["proj-1"]
+
+    db_operations.update_pod(pod_id, project="proj-2")
+    assert db_operations.list_projects() == ["proj-1", "proj-2"]
+
+
+def test_create_and_list_projects_includes_empty_projects(pods_db):
+    db_operations.create_project("empty-project")
+
+    assert db_operations.list_projects_with_counts() == [
+        {"name": "empty-project", "pod_count": 0}
+    ]
+    assert db_operations.count_projects() == 1
+
+
+def test_project_counts_only_active_pods_and_support_filters(pods_db):
+    active_id = db_operations.create_pod("a", "x", "active", "cat-a")
+    db_operations.create_pod("b", "y", "active", "cat-b")
+    db_operations.create_pod("c", "z", "other", "cat-a")
+    db_operations.delete_pod(active_id)
+
+    assert db_operations.list_projects_with_counts(query="ACT", limit=1) == [
+        {"name": "active", "pod_count": 1}
+    ]
+
+
+def test_rename_project_updates_pods_atomically(pods_db):
+    active_id = db_operations.create_pod("a", "x", "old-name", "cat-a")
+    deleted_id = db_operations.create_pod("b", "y", "old-name", "cat-b")
+    db_operations.delete_pod(deleted_id)
+
+    renamed = db_operations.rename_project("old-name", "new-name")
+
+    assert renamed == {"name": "new-name", "pod_count": 1}
+    assert db_operations.get_pod(active_id)["project"] == "new-name"
+    assert db_operations.get_pod(deleted_id) is None
+    assert db_operations.list_projects() == ["new-name"]
+
+
+def test_rename_project_missing_and_conflict(pods_db):
+    db_operations.create_project("existing")
+    db_operations.create_project("target")
+
+    assert db_operations.rename_project("missing", "new") is None
+    with pytest.raises(sqlite3.IntegrityError):
+        db_operations.rename_project("existing", "target")
+    assert db_operations.list_projects() == ["existing", "target"]
+
+
 def test_find_limit_offset_pagination(pods_db):
     for i in range(3):
         db_operations.create_pod(f"pod-{i}", f"content {i}", None, "general")
@@ -144,7 +195,7 @@ def test_soft_delete_hides_pod_everywhere(pods_db):
     assert all(p["id"] != pod_id for p in db_operations.find_pods())
     assert db_operations.find_pods(query="vanished") == []
     assert "cat-del" not in db_operations.list_categories()
-    assert "proj-del" not in db_operations.list_projects()
+    assert "proj-del" in db_operations.list_projects()
 
     # second delete reports failure
     assert db_operations.delete_pod(pod_id) is False

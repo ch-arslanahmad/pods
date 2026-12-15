@@ -1,5 +1,6 @@
 import pytest
 import sqlite3
+import shutil
 from pathlib import Path
 
 from db import migrate
@@ -34,6 +35,50 @@ class TestSchema:
     def test_idempotent(self, conn):
         migrate.run(connection=conn)
         assert count_applied(conn) == migration_count()
+
+    def test_projects_migration_backfills_existing_names(self, conn, tmp_path):
+        legacy_migrations = tmp_path / "legacy_migrations"
+        legacy_migrations.mkdir()
+        shutil.copy2(migrate.MIGRATIONS_DIR.parent / "schema.sql", tmp_path / "schema.sql")
+        for migration in migrate.MIGRATIONS_DIR.glob("*.py"):
+            if migration.stem != "006_projects":
+                shutil.copy2(migration, legacy_migrations / migration.name)
+
+        migrate.run(connection=conn, migrations_dir=legacy_migrations)
+        conn.executemany(
+            "INSERT INTO pods (pod_name, content, project, category, deleted_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                ("active", "content", "legacy", "general", None),
+                ("duplicate", "content", "legacy", "general", None),
+                ("deleted", "content", "archived", "general", "2025-01-01"),
+                ("standalone", "content", None, "general", None),
+            ],
+        )
+        conn.commit()
+
+        project_migration = migrate.MIGRATIONS_DIR / "006_projects.py"
+        assert project_migration.is_file()
+        shutil.copy2(project_migration, legacy_migrations / project_migration.name)
+        migrate.run(connection=conn, migrations_dir=legacy_migrations)
+
+        assert [
+            row["name"]
+            for row in conn.execute("SELECT name FROM projects ORDER BY name")
+        ] == ["archived", "legacy"]
+
+        conn.execute(
+            "INSERT INTO pods (pod_name, content, project, category) "
+            "VALUES ('new', 'content', 'created-by-pod', 'general')"
+        )
+        conn.execute(
+            "UPDATE pods SET project = 'updated-by-pod' WHERE pod_name = 'active'"
+        )
+        conn.commit()
+        assert {
+            row["name"]
+            for row in conn.execute("SELECT name FROM projects")
+        } == {"archived", "created-by-pod", "legacy", "updated-by-pod"}
         migrate.run(connection=conn)
         assert count_applied(conn) == migration_count()
 
