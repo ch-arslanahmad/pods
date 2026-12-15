@@ -1,15 +1,18 @@
 # CLI Output Contract
 
-Pod data commands (`find`, `add`, `get`, `update`, and `delete`) are built for
-agents first: **JSON by default**, human-readable output only on request, and
-errors that follow the same HTTP semantics as the REST API. `pod projects` is
-formatted by default; `pod projects --text` is a plain name/count list, while
+Data commands (`find`, `add`, `get`, `update`, and `delete`) default to JSON;
+use `--text` for human-readable output. Operational commands default to human
+output. `status`, `oauth status` (also `oauth list`), `tunnel list`, and
+`tunnel status` also accept `--json`.
+
+`pod projects` is a special case: the list is formatted by default,
+`pod projects --text` prints plain name/count rows, and the list is never JSON.
 `pod projects create` and `pod projects rename` return JSON.
 
 ## Envelopes
 
-In non-interactive JSON mode, data commands and project create/rename print one
-JSON object on stdout:
+Data commands and project create/rename print one JSON object on stdout. The
+operational commands with `--json` do the same:
 
 ```jsonc
 // success
@@ -48,8 +51,8 @@ These mapped codes overlap the shell's conventional `128+n` signal-exit range.
 When distinguishing a CLI error from a signal is important, inspect the JSON
 `status` field as well as the process exit code.
 
-Click's own usage errors — an unknown flag, a non-integer `pod_id` — still print
-Click's text help and exit `2`; that happens before any command code runs.
+Click's own usage errors outside `pod add` still print Click's text help and
+exit `2`. A missing value for an `add` option follows the data-command contract.
 
 ## Examples
 
@@ -117,8 +120,8 @@ $ pod find '"'
 
 | Flag    | Effect                                                        |
 |---------|---------------------------------------------------------------|
-| `--json`| Deprecated no-op. JSON is the default now; kept so existing agent invocations don't break. |
-| `--text`| Human-readable output: `[id] name (category, project)` lines, `Created pod 42.`, `Deleted pod 42.`. |
+| `--json`| Selects JSON for `status`, `oauth status/list`, and `tunnel list/status`. On data commands it is a deprecated no-op, kept for compatibility. Other operational commands do not accept it. |
+| `--text`| Human-readable output for data commands: `[id] name (category, project)` lines, `Created pod 42.`, `Deleted pod 42.`. |
 
 In `--text` mode errors go to **stderr** as `Error: <message>` (Unix
 convention), while in JSON mode they go to **stdout** so the envelope is always
@@ -150,6 +153,31 @@ The project-list API keeps its existing string-valued `items` and adds a
 `counts` mapping. Project names are exact and case-sensitive. A rename to an
 existing name returns `409`; it does not merge projects.
 
+## Operational JSON
+
+The four data-bearing operational commands keep human output as their default.
+Use `--json` to get one envelope with `status` and `data`:
+
+- `pod status --json` returns server state, source, pod count, tunnel URL, and
+  OAuth client status.
+- `pod oauth status --json` and its `pod oauth list --json` alias return client
+  status rows. JSON keeps the stored expiration timestamp; human output shows
+  the date.
+- `pod tunnel list --json` returns provider installation and running state.
+- `pod tunnel status --json` returns active tunnels. When none are running,
+  `data` contains `{"running": false, "tunnels": []}`.
+
+All other operational commands stay human-only, including `doctor`, backup and
+restore, migration, completion, server management, tunnel start/stop/setup,
+provider-specific tunnel commands, and OAuth rotate/revoke.
+
+OAuth mutations require confirmation on an interactive terminal. The prompt
+states what will change. In non-interactive use, pass `--yes` to
+`pod oauth rotate <platform>` or `pod oauth revoke <platform>`. Rotation replaces
+the client secret, deletes pending codes, revokes existing tokens, and requires
+the connector to reconnect. Revocation deletes pending codes and revokes the
+client's tokens but keeps its registration. Neither mutation accepts `--json`.
+
 ## Interactive prompts
 
 Missing required fields prompt (`pod add` with no flags). With no stdin, the
@@ -162,8 +190,14 @@ Name, `category`, and `content` are required; `project` is optional, so a pod
 can be captured with no project in one step. Anything beyond those three must
 never become a gate on creating a pod.
 
+`pod add --help` lists these requirements, available options, and an example.
+For `pod add --name` without a value, JSON mode returns a 400 error envelope
+with exit `2`; add `--text` before the incomplete option to get a human error
+on stderr.
+
 ## Testing
 
 `tests/test_cli.py` pins the CLI contract, including real subprocess checks for
-the `404`/`409`/`422` process exit codes. `tests/test_cli_transport.py` covers
-REST use, SQLite fallback, and the no-retry rule for ambiguous writes.
+the `404`/`409`/`422` process exit codes, operational JSON, OAuth confirmations,
+and `pod add` help and parse errors. `tests/test_cli_transport.py` covers REST
+use, SQLite fallback, and the no-retry rule for ambiguous writes.
