@@ -151,7 +151,12 @@ def test_status_has_no_ansi_codes_when_piped(runner):
     assert "\x1b[" not in result.stdout
 
 
-def test_status_json_is_one_object(runner):
+def test_status_json_is_one_object(runner, monkeypatch):
+    monkeypatch.setattr(
+        pod_cli.subprocess,
+        "run",
+        lambda *_args, **_kwargs: type("Result", (), {"stdout": "inactive"})(),
+    )
     result = invoke(runner, ["status", "--json"])
 
     payload = json.loads(result.stdout)
@@ -193,6 +198,9 @@ def test_tunnel_list_json_is_one_object(runner, monkeypatch):
             ]
         },
     }
+    human = invoke(runner, ["tunnel", "list"])
+    assert "Tunnel Providers:" in human.stdout
+    assert not human.stdout.lstrip().startswith("{")
 
 
 def test_tunnel_status_json_has_same_shape_when_running_or_stopped(
@@ -225,6 +233,9 @@ def test_tunnel_status_json_has_same_shape_when_running_or_stopped(
             ],
         },
     }
+    human = invoke(runner, ["tunnel", "status"])
+    assert "Tunnel [ngrok]: https://ngrok.example" in human.stdout
+    assert not human.stdout.lstrip().startswith("{")
 
 
 def test_doctor(runner):
@@ -289,6 +300,29 @@ def test_oauth_status_json_and_list_alias(runner):
         "gemini",
     }
     assert json.loads(listed.stdout) == payload
+    assert invoke(runner, ["oauth", "list"]).stdout == invoke(
+        runner, ["oauth", "status"]
+    ).stdout
+
+
+def test_oauth_status_errors_follow_selected_output_mode(runner, monkeypatch):
+    def raise_database_error():
+        raise sqlite3.DatabaseError("storage unavailable")
+
+    monkeypatch.setattr(auth_cli.storage, "get_oauth_status", raise_database_error)
+
+    as_json = runner.invoke(pod_cli.cli, ["oauth", "status", "--json"])
+    assert as_json.exit_code == 1
+    assert json.loads(as_json.stdout) == {
+        "status": 500,
+        "error": "storage unavailable",
+    }
+    assert not as_json.stderr
+
+    human = runner.invoke(pod_cli.cli, ["oauth", "status"])
+    assert human.exit_code == 1
+    assert not human.stdout
+    assert "OAuth status failed: storage unavailable" in human.stderr
 
 
 def test_oauth_status_is_colored_and_formats_expiry_date(runner):
@@ -323,6 +357,7 @@ def test_rotate_without_platform_shows_guide(runner):
     assert "claude, chatgpt, gemini" in result.output
     assert "printed once" in result.output
     assert "reconnect" in result.output
+    assert "--yes" in result.output
 
 
 def test_revoke_without_platform_shows_guide(runner):
@@ -370,6 +405,11 @@ def test_oauth_mutations_explain_effect_and_allow_cancel(
     runner, monkeypatch, command, expected_text
 ):
     _seed_oauth_state()
+    conn = sqlite3.connect(database.DB_PATH)
+    old_secret_hash = conn.execute(
+        "SELECT client_secret_hash FROM as_clients WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    conn.close()
     prompts = []
     fake_sys = type(
         "FakeSys",
@@ -396,8 +436,16 @@ def test_oauth_mutations_explain_effect_and_allow_cancel(
     revoked = conn.execute(
         "SELECT revoked FROM as_tokens WHERE client_id = 'claude'"
     ).fetchone()[0]
+    new_secret_hash = conn.execute(
+        "SELECT client_secret_hash FROM as_clients WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    codes = conn.execute(
+        "SELECT COUNT(*) FROM as_codes WHERE client_id = 'claude'"
+    ).fetchone()[0]
     conn.close()
     assert revoked == 0
+    assert new_secret_hash == old_secret_hash
+    assert codes == 1
 
 
 def test_revoke_client_clears_tokens_and_codes(runner):
@@ -468,7 +516,7 @@ def test_restore_missing_file_exits_2(runner, tmp_path):
 def test_revoke_unknown_platform_fails(runner):
     result = runner.invoke(pod_cli.cli, ["oauth", "revoke", "nope", "--yes"])
     assert result.exit_code != 0
-    assert "Unknown platform" in result.output
+    assert "Unknown platform" in result.stderr
 
 
 def test_revoke_requires_yes_when_not_a_tty(runner):
@@ -476,6 +524,16 @@ def test_revoke_requires_yes_when_not_a_tty(runner):
     result = runner.invoke(pod_cli.cli, ["oauth", "revoke", "claude"])
     assert result.exit_code == 2
     assert "Confirmation required. Re-run with --yes." in result.stderr
+    conn = sqlite3.connect(database.DB_PATH)
+    revoked = conn.execute(
+        "SELECT revoked FROM as_tokens WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    codes = conn.execute(
+        "SELECT COUNT(*) FROM as_codes WHERE client_id = 'claude'"
+    ).fetchone()[0]
+    conn.close()
+    assert revoked == 0
+    assert codes == 1
 
 
 def test_top_level_revoke_command_is_gone(runner):
@@ -509,6 +567,22 @@ def test_add_missing_option_value_uses_json_contract(runner):
         "source": "local-db",
         "error": "Option '--name' requires an argument.",
     }
+
+
+def test_add_missing_option_value_in_text_mode_uses_stderr(runner):
+    result = runner.invoke(pod_cli.cli, ["add", "--text", "--name"])
+
+    assert result.exit_code == 2
+    assert not result.stdout
+    assert "Error: Option '--name' requires an argument." in result.stderr
+
+
+def test_add_unknown_option_remains_click_usage_error(runner):
+    result = runner.invoke(pod_cli.cli, ["add", "--bogus"])
+
+    assert result.exit_code == 2
+    assert "No such option '--bogus'." in result.output
+    assert not result.output.lstrip().startswith("{")
 
 
 # --- core commands: JSON-first contract --------------------------------------
