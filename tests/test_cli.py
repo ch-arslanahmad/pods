@@ -802,11 +802,137 @@ def test_add_text_mode(runner):
     assert "{" not in result.stdout
 
 
-def test_add_prompts_for_missing_fields(runner):
-    result = invoke(runner, ["add"], input="Seeded\nworkspace\nbody text\n")
+def test_add_prompts_for_missing_fields(runner, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(pod_cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+    result = invoke(runner, ["add"], input="Seeded\nworkspace\nbody text\n\n")
     payload = _json_payload(result)
     assert payload["status"] == 201
     assert payload["data"]["pod_name"] == "Seeded"
+    assert json.loads(result.stdout)["status"] == 201
+    assert "Name:" in result.stderr
+
+
+@pytest.mark.parametrize("field", ["name", "category", "content"])
+@pytest.mark.parametrize("value", ["", "   "])
+@pytest.mark.parametrize("command", ["add", "update"])
+def test_required_flags_reject_blank(runner, field, value, command):
+    pod_id = _seed_pod()
+    if command == "add":
+        fields = {"name": "valid", "category": "valid", "content": "valid"}
+        fields[field] = value
+        args = ["add"] + [part for key, val in fields.items() for part in (f"--{key}", val)]
+    else:
+        args = ["update", str(pod_id), f"--{field}", value]
+    result = runner.invoke(pod_cli.cli, args)
+    assert result.exit_code == 2
+    assert json.loads(result.stdout)["status"] == 400
+    assert db_ops.get_pod(pod_id)["pod_name"] == "Alpha"
+
+
+def test_non_tty_add_does_not_prompt(runner):
+    result = runner.invoke(pod_cli.cli, ["add"], input="should not be read\n")
+    assert result.exit_code == 2
+    assert json.loads(result.stdout)["status"] == 400
+    assert "Name:" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("extra", [[], ["--name", "changed"]])
+def test_update_clears_project_in_local_db(runner, extra):
+    pod_id = _seed_pod()
+    result = invoke(runner, ["update", str(pod_id), "--project", "", *extra])
+    assert json.loads(result.stdout)["data"]["project"] is None
+    assert db_ops.get_pod(pod_id)["project"] is None
+
+
+def test_update_without_fields_does_not_print_from_db(runner, capsys):
+    assert db_ops.update_pod(_seed_pod()) is None
+    assert capsys.readouterr().out == ""
+
+
+def test_interactive_update_reports_changes_on_stderr(runner, monkeypatch):
+    from types import SimpleNamespace
+
+    pod_id = _seed_pod()
+    monkeypatch.setattr(pod_cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+    result = invoke(runner, ["update", str(pod_id)], input="New name\n\n\n\n")
+    assert json.loads(result.stdout)["data"]["pod_name"] == "New name"
+    assert "Name [Alpha]:" in result.stderr
+    assert "Alpha" in result.stderr and "New name" in result.stderr
+
+
+@pytest.mark.parametrize("command", ["add", "update", "delete"])
+@pytest.mark.parametrize("exception", [EOFError, KeyboardInterrupt])
+@pytest.mark.parametrize("text", [False, True])
+def test_interactive_cancellation_is_consistent(runner, monkeypatch, command, exception, text):
+    from types import SimpleNamespace
+    import click
+
+    pod_id = _seed_pod()
+    monkeypatch.setattr(pod_cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+    def cancel(*args, **kwargs):
+        raise click.Abort() from exception()
+    monkeypatch.setattr(click, "confirm" if command == "delete" else "prompt", cancel)
+    args = [command] + ([str(pod_id)] if command != "add" else [])
+    if text:
+        args.append("--text")
+    result = runner.invoke(pod_cli.cli, args)
+    assert result.exit_code == 2
+    if text:
+        assert "Error:" in result.stderr
+    else:
+        assert json.loads(result.stdout)["status"] == 400
+
+
+@pytest.mark.parametrize("field,input_value", [
+    ("Name", "   \n"), ("Category", "valid\n   \n"),
+    ("Content", "valid\nvalid\n   \n"),
+])
+def test_add_prompt_rejects_whitespace(runner, monkeypatch, field, input_value):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(pod_cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+    result = runner.invoke(pod_cli.cli, ["add"], input=input_value)
+    assert result.exit_code == 2
+    assert field in json.loads(result.stdout)["error"]
+
+
+def test_delete_confirmation_uses_stderr(runner, monkeypatch):
+    from types import SimpleNamespace
+
+    pod_id = _seed_pod()
+    monkeypatch.setattr(pod_cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+    result = invoke(runner, ["delete", str(pod_id)], input="y\n")
+    assert json.loads(result.stdout)["data"]["deleted"]
+    assert "Delete pod" in result.stderr
+
+
+def test_add_optional_project_cancellation(runner, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(pod_cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+    result = runner.invoke(pod_cli.cli, ["add", "--name", "n", "--category", "c", "--content", "x"])
+    assert result.exit_code == 2
+    assert json.loads(result.stdout)["status"] == 400
+
+
+@pytest.mark.parametrize("extra", [[], ["--content", "changed"]])
+def test_cli_project_clear_over_rest(runner, client, monkeypatch, extra):
+    pod_id = _seed_pod()
+    monkeypatch.setattr(cli_transport, "server_reachable", lambda *args: True)
+
+    def request(self, method, path, *, params=None, payload=None):
+        response = client.request(method, path, params=params, json=payload)
+        assert response.status_code == 200
+        return response.status_code, response.json()["data"]
+
+    monkeypatch.setattr(cli_transport.CLITransport, "_request", request)
+    result = invoke(runner, ["update", str(pod_id), "--project", "", *extra])
+    body = json.loads(result.stdout)
+    assert body["source"] == "rest"
+    assert body["data"]["project"] is None
+    assert db_ops.get_pod(pod_id)["project"] is None
 
 
 def test_add_rejects_empty_required_field(runner):

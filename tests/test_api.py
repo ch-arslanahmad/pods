@@ -283,6 +283,22 @@ def test_rename_project_updates_active_and_soft_deleted_pods(client):
     ] == [("new",), ("new",)]
 
 
+@pytest.mark.parametrize("extra", [{}, {"content": "changed"}])
+@pytest.mark.parametrize("clear", ["", None])
+def test_update_project_clearing(client, extra, clear):
+    pod = make_pod(client, project="old")
+    response = client.patch(f"/api/pods/{pod['id']}", json={"project": clear, **extra})
+    assert response.status_code == 200
+    assert response.json()["data"]["project"] is None
+    assert client.get(f"/api/pods/{pod['id']}").json()["data"]["project"] is None
+
+
+def test_update_omitted_project_is_unchanged(client):
+    pod = make_pod(client, project="old")
+    response = client.patch(f"/api/pods/{pod['id']}", json={"content": "changed"})
+    assert response.json()["data"]["project"] == "old"
+
+
 def test_rename_project_missing_and_conflict(client):
     client.post("/api/projects", json={"name": "first"})
     client.post("/api/projects", json={"name": "second"})
