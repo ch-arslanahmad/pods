@@ -172,6 +172,14 @@ def count_pods(
     return cursor.fetchone()[0]
 
 
+def count_non_project_pods() -> int:
+    """Count active pods without a project."""
+    conn = db.get_connection()
+    return conn.execute(
+        "SELECT COUNT(*) FROM pods WHERE deleted_at IS NULL AND project IS NULL"
+    ).fetchone()[0]
+
+
 def update_pod(
     pod_id: int,
     pod_name: str | None = None,

@@ -41,6 +41,7 @@ def runner(tmp_path, monkeypatch) -> CliRunner:
     monkeypatch.setattr(cli_transport, "API_BASE_URL", "http://127.0.0.1:1")
     # keep `status`/`restore` hermetic: no real PID file, no tunnel probing
     monkeypatch.setattr(pod_cli, "PID_FILE", tmp_path / "pod.pid")
+    monkeypatch.setattr(tunnel, "TUNNEL_STATE", tmp_path / "tunnels.json")
     monkeypatch.setattr(tunnel, "get_tunnel_url", lambda: None)
 
     conn = sqlite3.connect(db_path)
@@ -120,6 +121,22 @@ def test_status_reports_pod_count(runner):
     _seed_pod(name="Beta")
     result = invoke(runner, ["status"])
     assert re.search(r"Pods\s+2", result.stdout)
+    assert "Projects" in result.stdout
+    assert "Non-project pods" in result.stdout
+    assert "port 8000" not in result.stdout
+
+
+def test_status_shows_only_verified_api_url(runner, monkeypatch):
+    monkeypatch.setattr(cli_transport, "server_reachable", lambda: True)
+    monkeypatch.setattr(cli_transport, "API_BASE_URL", "http://localhost:9123")
+    monkeypatch.setattr(
+        pod_cli.subprocess,
+        "run",
+        lambda *args, **kwargs: type("Result", (), {"stdout": "active"})(),
+    )
+    result = invoke(runner, ["status"])
+    assert "http://localhost:9123" in result.stdout
+    assert "port 8000" not in result.stdout
 
 
 def test_status_lists_connectors(runner):
@@ -136,6 +153,72 @@ def test_status_connectors_survive_missing_schema(runner, tmp_path, monkeypatch)
     result = invoke(runner, ["status"])
     assert "Connectors" in result.stdout
     assert result.exit_code == 0
+
+
+def test_status_expiration_uses_clear_wording(runner):
+    _seed_oauth_state()
+    result = invoke(runner, ["status"])
+    assert "expires at " in result.stdout
+    assert "expires " not in result.stdout.replace("expires at ", "")
+
+
+def test_tunnel_stop_distinguishes_not_running_from_stopped(runner, monkeypatch):
+    ngrok, tailscale = tunnel.PROVIDERS.values()
+    calls = []
+    monkeypatch.setattr(ngrok, "get_url", lambda: None)
+    monkeypatch.setattr(tailscale, "get_url", lambda: None)
+    monkeypatch.setattr(ngrok, "stop", lambda: calls.append("ngrok"))
+    monkeypatch.setattr(tailscale, "stop", lambda: calls.append("tailscale"))
+    result = invoke(runner, ["tunnel", "stop"])
+    assert calls == []
+    assert "Not running" in result.stdout
+    assert "Stopped:" not in result.stdout
+
+
+def test_tunnel_setup_does_not_start_tailscale(runner, monkeypatch):
+    provider = tunnel.PROVIDERS["tailscale"]
+    calls = []
+    monkeypatch.setattr(provider, "setup", lambda: calls.append("setup"))
+    monkeypatch.setattr(provider, "start", lambda port=8000: calls.append("start"))
+    invoke(runner, ["tunnel", "setup", "tailscale"])
+    assert calls == ["setup"]
+
+
+def test_tailscale_stop_only_targets_recorded_port(runner, monkeypatch):
+    provider = tunnel.PROVIDERS["tailscale"]
+    calls = []
+    monkeypatch.setattr(
+        tunnel, "_owned_state", lambda: {"tailscale": {"port": 8443}}
+    )
+    monkeypatch.setattr(tunnel, "_forget_owned", lambda name: calls.append(("forget", name)))
+    monkeypatch.setattr(
+        tunnel.subprocess,
+        "run",
+        lambda args, **kwargs: calls.append(args)
+        or type("Result", (), {"returncode": 0, "stderr": ""})(),
+    )
+    assert provider.stop() is True
+    assert calls[0] == [provider.binary, "funnel", "--https=8443", "off"]
+    assert not any("reset" in str(arg) for arg in calls)
+
+
+def test_tailscale_stop_does_nothing_without_ownership(runner, monkeypatch):
+    provider = tunnel.PROVIDERS["tailscale"]
+    monkeypatch.setattr(tunnel, "_owned_state", lambda: {})
+    monkeypatch.setattr(
+        tunnel.subprocess, "run", lambda *args, **kwargs: pytest.fail("unexpected command")
+    )
+    assert provider.stop() is False
+
+
+def test_provider_commands_are_strict_aliases(runner, monkeypatch):
+    provider = tunnel.PROVIDERS["ngrok"]
+    calls = []
+    monkeypatch.setattr(provider, "get_url", lambda: None)
+    monkeypatch.setattr(provider, "stop", lambda: calls.append("stop"))
+    result = invoke(runner, ["tunnel", "ngrok", "stop"])
+    assert calls == []
+    assert "Not running" in result.stdout
 
 
 def test_status_pod_count_survives_missing_schema(runner, tmp_path, monkeypatch):
