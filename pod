@@ -138,6 +138,28 @@ class _PodGroup(click.Group):
                     formatter.write_dl(rows)
 
 
+class _AddCommand(click.Command):
+    def parse_args(self, ctx, args):
+        original_args = list(args)
+        try:
+            return super().parse_args(ctx, args)
+        except click.ClickException as error:
+            if "requires an argument." not in error.format_message():
+                raise
+            if "--text" in original_args:
+                click.echo(f"Error: {error.format_message()}", err=True)
+            else:
+                transport = cli_transport.CLITransport()
+                _emit(
+                    {
+                        "status": 400,
+                        "source": transport.source,
+                        "error": error.format_message(),
+                    }
+                )
+            raise click.exceptions.Exit(2) from error
+
+
 @click.group(cls=_PodGroup)
 @click.version_option(__version__, prog_name="pod")
 def cli():
@@ -310,11 +332,22 @@ def find(query, category, project, created_after, created_before, limit, offset,
     _emit_result(200, pods, as_text=False, transport=transport)
 
 
-@cli.command()
-@click.option("--name", "pod_name", help="Pod name/title.")
-@click.option("--category", help="Category.")
-@click.option("--project", help="Project name.")
-@click.option("--content", help="Pod content.")
+@cli.command(
+    cls=_AddCommand,
+    help="Create a pod. JSON output is the default; use --text for human output.",
+    epilog=(
+        "Required: name, category, and content. Missing required fields are "
+        "prompted for on an interactive terminal.\n\n"
+        "Optional: project.\n\n"
+        "Example:\n"
+        "  pod add --name 'Btrfs config' --category workspace "
+        "--content 'zstd level 3'"
+    ),
+)
+@click.option("--name", "pod_name", help="Required pod name/title.")
+@click.option("--category", help="Required category.")
+@click.option("--project", help="Optional project name.")
+@click.option("--content", help="Required pod content.")
 @click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
 @click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
 def add(pod_name, category, project, content, as_text, as_json):
@@ -564,9 +597,68 @@ def completion():
         )
 
 
+def _status_snapshot() -> dict:
+    result = subprocess.run(
+        "systemctl --user is-active pods 2>/dev/null",
+        shell=True,
+        capture_output=True,
+        text=True,
+    )
+    server_running = result.stdout.strip() == "active"
+    pid = None
+
+    if server_running:
+        result = subprocess.run(
+            "systemctl --user show pods --property=MainPID --value",
+            shell=True,
+            capture_output=True,
+            text=True,
+        )
+        pid = result.stdout.strip() or None
+        if pid == "0":
+            pid = None
+    elif PID_FILE.exists():
+        pid = PID_FILE.read_text().strip()
+        try:
+            os.kill(int(pid), 0)
+            server_running = True
+        except ProcessLookupError:
+            PID_FILE.unlink()
+            pid = None
+
+    try:
+        pod_count = db.count_pods()
+        schema_ready = True
+    except DatabaseError:
+        pod_count = 0
+        schema_ready = False
+
+    try:
+        clients = storage.get_oauth_status()
+        oauth_schema_ready = True
+    except DatabaseError:
+        clients = []
+        oauth_schema_ready = False
+
+    return {
+        "server": {"running": server_running, "pid": pid},
+        "source": "rest" if cli_transport.server_reachable() else "local-db",
+        "pod_count": pod_count,
+        "schema_ready": schema_ready,
+        "tunnel_url": tunnel.get_tunnel_url(),
+        "oauth_clients": clients,
+        "oauth_schema_ready": oauth_schema_ready,
+    }
+
+
 @cli.command()
-def status():
+@click.option("--json", "as_json", is_flag=True, help="Output status as JSON.")
+def status(as_json):
     """Check the status of the pod: server, data, and remote access."""
+    if as_json:
+        _emit({"status": 200, "data": _status_snapshot()})
+        return
+
     port = 8000
     server_running = False
 
