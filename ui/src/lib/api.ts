@@ -89,6 +89,7 @@ export interface PodQuery {
   query?: string
   category?: string
   project?: string
+  projectless?: boolean
   limit?: number
   offset?: number
   page?: number

@@ -80,6 +80,7 @@ export function PodCard({
           <h3 className="ds-title text-base leading-snug text-text-default">
             {pod.title}
           </h3>
+          <span className="ds-mono text-xs text-text-muted">ID: {pod.id}</span>
           <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
             {pod.content}
           </p>

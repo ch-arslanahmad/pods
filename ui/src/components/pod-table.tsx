@@ -54,6 +54,7 @@ export function PodTable({
               />
             </TableHead>
           )}
+          <TableHead>ID</TableHead>
           <TableHead>Title</TableHead>
           <TableHead>Category</TableHead>
           <TableHead>Project</TableHead>
@@ -81,6 +82,7 @@ export function PodTable({
                   />
                 </TableCell>
               )}
+              <TableCell className="ds-mono">{pod.id}</TableCell>
               <TableCell className="font-medium">
                 <div className="flex items-center gap-2">
                   {pod.pinned && (

@@ -118,8 +118,10 @@ export function usePodsWorkspace() {
     "all"
   )
   const [projectFilter, setProjectFilter] = useState("all")
+  const [projectless, setProjectless] = useState(false)
   const selectedProject = selectedProjectDrilldown ?? projectFilter
   const setSelectedProject = (value: string) => {
+    setProjectless(false)
     setProjectFilter(value)
     if (selectedProjectDrilldown && value !== selectedProjectDrilldown) {
       routerNavigate("/pods")
@@ -193,6 +195,7 @@ export function usePodsWorkspace() {
     debouncedQuery,
     selectedCategory,
     selectedProject,
+    projectless,
     timeFilter,
     sortBy,
   ].join("\u0000")
@@ -271,9 +274,10 @@ export function usePodsWorkspace() {
           query: buildFtsQuery(debouncedQuery),
           category: selectedCategory === "all" ? undefined : selectedCategory,
           project:
-            selectedProject === "all" || !selectedProject
+            projectless || selectedProject === "all" || !selectedProject
               ? undefined
               : selectedProject,
+          projectless: projectless || undefined,
           created_after:
             timeFilter === "all" ? undefined : dateDaysAgo(timeFilter === "7d" ? 7 : 30),
           sort_by: sort.sort_by,
@@ -299,7 +303,7 @@ export function usePodsWorkspace() {
         setLoading(false)
       }
     },
-    [debouncedQuery, selectedCategory, selectedProject, showError, sortBy, timeFilter]
+    [debouncedQuery, selectedCategory, selectedProject, projectless, showError, sortBy, timeFilter]
   )
 
   useEffect(() => {
@@ -605,6 +609,7 @@ export function usePodsWorkspace() {
   const backFromPod = () => routerNavigate(returnToRef.current || "/pods")
 
   const drillIntoProject = (projectName: string) => {
+    setProjectless(false)
     setProjectFilter(projectName)
     routerNavigate(`/pods?project=${encodeURIComponent(projectName)}`)
   }
@@ -645,6 +650,7 @@ export function usePodsWorkspace() {
     setSelectedCategory("all")
     if (!selectedProjectDrilldown) setSelectedProject("all")
     setTimeFilter("all")
+    setProjectless(false)
   }
 
   const runTunnelAction = async (
@@ -721,6 +727,8 @@ export function usePodsWorkspace() {
     setSelectedCategory,
     selectedProject,
     setSelectedProject,
+    projectless,
+    setProjectless,
     timeFilter,
     setTimeFilter,
     sortBy,

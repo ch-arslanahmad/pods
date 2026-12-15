@@ -52,6 +52,8 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
     selectedCategory,
     setSelectedCategory,
     selectedProject,
+    projectless,
+    setProjectless,
     setSelectedProject,
     timeFilter,
     setTimeFilter,
@@ -169,6 +171,16 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
                 className="w-full text-sm sm:w-40"
               />
             )}
+            {!selectedProjectDrilldown && (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-pressed={projectless}
+                onClick={() => setProjectless(!projectless)}
+              >
+                {projectless ? "Showing unassigned" : "Without a project"}
+              </Button>
+            )}
 
             <SelectField
               value={timeFilter}
@@ -284,6 +296,8 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
           <p className="text-xs font-medium text-text-muted">
             {loading || libraryLoading
               ? "Loading pods…"
+              : projectless
+                ? "No pods without a project match the current filters."
               : workspaceIsEmpty
                 ? "No pods yet"
                 : "No pods match the current search or filters."}
