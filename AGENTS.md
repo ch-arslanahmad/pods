@@ -24,7 +24,7 @@ MCP-native memory server for AI agents. Organize knowledge by project, session, 
 ```
 /
 ├── server.py              MCP tool definitions, CLI arg parsing
-├── api.py                 REST API layer (Starlette routes + OpenAPI spec)
+├── api.py                 REST API layer (FastAPI routes + generated OpenAPI)
 ├── tunnel.py              ngrok tunnel management
 ├── pod                    CLI entry point (Click, 382 lines)
 ├── pod.pid                process PID file
