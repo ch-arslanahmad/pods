@@ -649,6 +649,8 @@ def _status_snapshot() -> dict:
         "server": {"running": server_running, "pid": pid},
         "source": "rest" if cli_transport.server_reachable() else "local-db",
         "pod_count": pod_count,
+        "project_count": db.count_projects() if schema_ready else 0,
+        "non_project_pod_count": db.count_non_project_pods() if schema_ready else 0,
         "schema_ready": schema_ready,
         "tunnel_url": tunnel.get_tunnel_url(),
         "oauth_clients": clients,
@@ -664,7 +666,6 @@ def status(as_json):
         _emit({"status": 200, "data": _status_snapshot()})
         return
 
-    port = 8000
     server_running = False
 
     # check systemd service first
@@ -702,8 +703,9 @@ def status(as_json):
             else None
         )
         detail = f" · PID {pid}" if pid else ""
-        _row("Server", f"● running{detail} · port {port}", "green")
-        _row("URL", f"http://localhost:{port}", "cyan")
+        _row("Server", f"● running{detail}", "green")
+        if cli_transport.server_reachable():
+            _row("URL", cli_transport.API_BASE_URL, "cyan")
     else:
         _row("Server", "● not running", "red")
 
@@ -715,6 +717,8 @@ def status(as_json):
     # pod count — a fresh/unmigrated DB has no pods table yet
     try:
         _row("Pods", str(db.count_pods()), "green")
+        _row("Projects", str(db.count_projects()), "green")
+        _row("Non-project pods", str(db.count_non_project_pods()), "green")
     except DatabaseError:
         _row("Pods", "0 (no schema yet — run 'pod migrate')", "yellow")
 
@@ -737,7 +741,7 @@ def status(as_json):
         width = max(len(c["client_name"]) for c in clients) + 2
         for client in clients:
             if client["connected"]:
-                value = f"connected · expires {client['expires_at'][:10]}"
+                value = f"connected · expires at {client['expires_at'][:10]}"
                 color = "green"
             else:
                 value = "not connected"

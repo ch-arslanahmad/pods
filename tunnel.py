@@ -20,10 +20,42 @@ from pathlib import Path
 import click
 import logging
 import tempfile
+import os
 
 NGROK_API = "http://localhost:4040/api/tunnels"
 NGROK_CONFIG = Path.home() / ".config" / "ngrok" / "ngrok.yml"
 NGROK_START_TIMEOUT = 15
+TUNNEL_STATE = Path.home() / ".config" / "pods" / "tunnels.json"
+
+
+def _owned_state() -> dict:
+    try:
+        return json.loads(TUNNEL_STATE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_owned_state(state: dict) -> None:
+    TUNNEL_STATE.parent.mkdir(parents=True, exist_ok=True)
+    TUNNEL_STATE.write_text(json.dumps(state), encoding="utf-8")
+
+
+def _forget_owned(name: str) -> None:
+    state = _owned_state()
+    state.pop(name, None)
+    if state:
+        _save_owned_state(state)
+    else:
+        TUNNEL_STATE.unlink(missing_ok=True)
+
+
+def _process_start_time(pid: int) -> str | None:
+    try:
+        # Field 22 is starttime; the comm field may itself contain spaces.
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        return stat[stat.rfind(")") + 2 :].split()[19]
+    except (OSError, IndexError):
+        return None
 
 
 class TunnelProvider(ABC):
@@ -161,6 +193,12 @@ class NgrokTunnel(TunnelProvider):
                             "\r" + " " * 48 + "\rTunnel is ready.\n",
                             file=progress_stream,
                         )
+                    state = _owned_state()
+                    state["ngrok"] = {
+                        "pid": process.pid,
+                        "start_time": _process_start_time(process.pid),
+                    }
+                    _save_owned_state(state)
                     return url
 
                 return_code = process.poll()
@@ -200,6 +238,12 @@ class NgrokTunnel(TunnelProvider):
                         "\r" + " " * 48 + "\rTunnel is ready.\n",
                         file=progress_stream,
                     )
+                state = _owned_state()
+                state["ngrok"] = {
+                    "pid": process.pid,
+                    "start_time": _process_start_time(process.pid),
+                }
+                _save_owned_state(state)
                 return url
 
             process.terminate()
@@ -223,13 +267,26 @@ class NgrokTunnel(TunnelProvider):
             click.secho(message, fg="red")
         return None
 
-    def stop(self) -> None:
-        subprocess.run(
-            "pkill -9 -f ngrok",
-            shell=True,
-            capture_output=True,
-            check=False,
-        )
+    def stop(self) -> bool:
+        owned = _owned_state().get("ngrok")
+        if not owned or not owned.get("pid"):
+            return False
+        pid = int(owned["pid"])
+        try:
+            cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ")
+            if (
+                b"ngrok" not in cmdline
+                or not owned.get("start_time")
+                or _process_start_time(pid) != owned["start_time"]
+            ):
+                _forget_owned("ngrok")
+                return False
+            os.kill(pid, 15)
+        except (OSError, ValueError):
+            _forget_owned("ngrok")
+            return False
+        _forget_owned("ngrok")
+        return True
 
 
 class TailscaleTunnel(TunnelProvider):
@@ -308,6 +365,10 @@ class TailscaleTunnel(TunnelProvider):
         return None
 
     def start(self, port: int = 8000) -> str | None:
+        current = self.get_url()
+        if current:
+            click.secho(f"Tailscale tunnel already running: {current}", fg="yellow")
+            return current
         if not self.is_installed():
             click.secho(
                 "tailscale is not installed. Install at: https://tailscale.com/docs/install",
@@ -327,7 +388,12 @@ class TailscaleTunnel(TunnelProvider):
             [self.binary, "funnel", "--bg", "--yes", str(port)],
             check=False,
         )
-        return self.get_url()
+        url = self.get_url()
+        if url:
+            state = _owned_state()
+            state["tailscale"] = {"port": port}
+            _save_owned_state(state)
+        return url
 
     def setup(self) -> None:
         """Verify Tailscale login and Funnel configuration."""
@@ -343,29 +409,27 @@ class TailscaleTunnel(TunnelProvider):
             )
             return
         click.secho("Tailscale is installed and logged in.", fg="green")
-        subprocess.run(
-            [self.binary, "funnel", "--bg", "--yes", "8000"],
-            check=False,
-        )
-        url = self.get_url()
-        if url:
-            click.secho(f"Tailscale Funnel ready: {url}", fg="green")
+        click.echo("Tailscale is configured; start the tunnel with 'pod tunnel start tailscale'.")
 
-    def stop(self) -> None:
-        # 'tailscale serve --terminate' doesn't exist (invalid flag, silently
-        # swallowed before) — 'serve reset' clears the persisted serve/funnel
-        # config that tailscaled re-applies on every boot.
+    def stop(self) -> bool:
+        owned = _owned_state().get("tailscale")
+        if not owned or not owned.get("port"):
+            return False
+        port = int(owned["port"])
         res = subprocess.run(
-            [self.binary, "serve", "reset"],
+            [self.binary, "funnel", f"--https={port}", "off"],
             capture_output=True,
             text=True,
             check=False,
         )
         if res.returncode != 0:
             click.secho(
-                f"Failed to reset tailscale serve config: {res.stderr.strip()}",
+                f"Failed to stop Pods-owned Tailscale listener: {res.stderr.strip()}",
                 fg="red",
             )
+            return False
+        _forget_owned("tailscale")
+        return True
 
 
 # Registry of available providers
@@ -526,15 +590,21 @@ def register(cli):
     def stop(provider: str) -> None:
         """Stop running tunnel(s)."""
         targets = PROVIDERS.values() if provider == "all" else [PROVIDERS.get(provider)]
-        stopped, failed = [], []
+        stopped, not_running, failed = [], [], []
         for p in targets:
             if not p:
                 continue
-            p.stop()
-            # Verify: get_url() reflects real runtime state, not a claim
-            (failed if p.get_url() else stopped).append(p.name)
+            if not p.get_url():
+                not_running.append(p.name)
+                continue
+            if p.stop() and not p.get_url():
+                stopped.append(p.name)
+            else:
+                failed.append(p.name)
         if stopped:
             click.echo(f"Stopped: {', '.join(stopped)}.")
+        if not_running:
+            click.echo(f"Not running or not started by pods: {', '.join(not_running)}.")
         if failed:
             click.secho(
                 f"Still running: {', '.join(failed)}. Check provider logs.",
@@ -662,7 +732,7 @@ def register(cli):
                     click.echo(f"Run 'pod tunnel {name} start' to start.\n")
                     click.echo(ctx.get_help())
 
-        @prov_group.command(name="start", help=f"Start {name} tunnel.")
+        @prov_group.command(name="start", help=f"Alias for 'pod tunnel start {name}'.")
         @click.option(
             "--port",
             type=int,
@@ -677,35 +747,20 @@ def register(cli):
             help="Max seconds to wait for ngrok (no effect on Tailscale).",
         )
         def p_start(port: int, timeout: int) -> None:
-            click.echo(f"Starting {name} tunnel on port {port}...")
-            if isinstance(prov, NgrokTunnel):
-                url = prov.start(port=port, timeout=timeout)
-            else:
-                url = prov.start(port=port)
-            if url:
-                click.secho(f"\nTunnel started: {url}", fg="green")
-                click.echo(f"Connector URL: {url}/mcp\n")
-            else:
-                click.secho(f"Failed to start {name} tunnel.", fg="red")
+            click.get_current_context().invoke(start, provider=name, port=port, timeout=timeout)
 
         @prov_group.command(name="stop", help=f"Stop {name} tunnel.")
         def p_stop() -> None:
-            prov.stop()
-            click.echo(f"{name} tunnel stopped.")
+            click.get_current_context().invoke(stop, provider=name)
 
         @prov_group.command(name="status", help=f"Show {name} tunnel status.")
         def p_status() -> None:
-            url = prov.get_url()
-            if url:
-                click.secho(f"Tunnel [{name}]: {url}", fg="green")
-                click.echo(f"Connector URL:  {url}/mcp\n")
-            else:
-                click.secho(f"{name} tunnel is not running.", fg="yellow")
+            click.get_current_context().invoke(status, as_json=False)
 
         @prov_group.command(name="setup", help=f"Setup {name} configuration.")
         def p_setup() -> None:
             if hasattr(prov, "setup"):
-                prov.setup()
+                click.get_current_context().invoke(setup, provider=name)
 
     _attach_provider_group("ngrok", PROVIDERS["ngrok"])
     _attach_provider_group("tailscale", PROVIDERS["tailscale"])
