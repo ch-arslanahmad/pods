@@ -255,37 +255,101 @@ def list_categories() -> list[str]:
 def list_projects(
     query: str | None = None, limit: int | None = None, offset: int = 0
 ) -> list[str]:
-    sql = (
-        "SELECT DISTINCT project FROM pods"
-        " WHERE deleted_at IS NULL AND project IS NOT NULL"
+    return [
+        project["name"]
+        for project in list_projects_with_counts(query, limit, offset)
+    ]
+
+
+def list_projects_with_counts(
+    query: str | None = None, limit: int | None = None, offset: int = 0
+) -> list[dict]:
+    statement = (
+        "SELECT projects.name, COUNT(pods.id) AS pod_count "
+        "FROM projects LEFT JOIN pods "
+        "ON pods.project = projects.name AND pods.deleted_at IS NULL"
     )
     params: list = []
     if query:
-        sql += " AND LOWER(project) LIKE LOWER(?)"
+        statement += " WHERE LOWER(projects.name) LIKE LOWER(?)"
         params.append(f"%{query}%")
-    sql += " ORDER BY project"
+    statement += " GROUP BY projects.name ORDER BY projects.name"
     if limit is not None:
-        sql += " LIMIT ? OFFSET ?"
+        statement += " LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 
     cursor = db.get_connection().cursor()
-    cursor.execute(sql, params)
-    return [row["project"] for row in cursor.fetchall()]
+    cursor.execute(statement, params)
+    return [dict(row) for row in cursor.fetchall()]
 
 
 def count_projects(query: str | None = None) -> int:
-    sql = (
-        "SELECT COUNT(DISTINCT project) FROM pods"
-        " WHERE deleted_at IS NULL AND project IS NOT NULL"
-    )
+    statement = "SELECT COUNT(*) FROM projects"
     params: list = []
     if query:
-        sql += " AND LOWER(project) LIKE LOWER(?)"
+        statement += " WHERE LOWER(name) LIKE LOWER(?)"
         params.append(f"%{query}%")
 
     cursor = db.get_connection().cursor()
-    cursor.execute(sql, params)
+    cursor.execute(statement, params)
     return cursor.fetchone()[0]
+
+
+def get_project(name: str) -> dict | None:
+    cursor = db.get_connection().cursor()
+    cursor.execute(
+        "SELECT projects.name, COUNT(pods.id) AS pod_count "
+        "FROM projects LEFT JOIN pods "
+        "ON pods.project = projects.name AND pods.deleted_at IS NULL "
+        "WHERE projects.name = ? GROUP BY projects.name",
+        (name,),
+    )
+    row = cursor.fetchone()
+    return dict(row) if row else None
+
+
+def create_project(name: str) -> dict:
+    if not name or not name.strip():
+        raise ValueError("Project name cannot be empty.")
+
+    conn = db.get_connection()
+    try:
+        conn.execute("INSERT INTO projects (name) VALUES (?)", (name,))
+        conn.commit()
+    except sql.Error:
+        conn.rollback()
+        raise
+    return get_project(name)
+
+
+def rename_project(old_name: str, new_name: str) -> dict | None:
+    if not new_name or not new_name.strip():
+        raise ValueError("Project name cannot be empty.")
+
+    conn = db.get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        exists = conn.execute(
+            "SELECT 1 FROM projects WHERE name = ?", (old_name,)
+        ).fetchone()
+        if exists is None:
+            conn.rollback()
+            return None
+        if old_name != new_name:
+            conn.execute(
+                "UPDATE projects SET name = ? WHERE name = ?",
+                (new_name, old_name),
+            )
+            conn.execute(
+                "UPDATE pods SET project = ?, "
+                "updated_at = datetime('now', 'localtime') WHERE project = ?",
+                (new_name, old_name),
+            )
+        conn.commit()
+    except sql.Error:
+        conn.rollback()
+        raise
+    return get_project(new_name)
 
 
 def seed_db() -> int:

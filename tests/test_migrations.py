@@ -45,6 +45,9 @@ class TestSchema:
                 shutil.copy2(migration, legacy_migrations / migration.name)
 
         migrate.run(connection=conn, migrations_dir=legacy_migrations)
+        conn.execute("DROP TRIGGER IF EXISTS pods_project_insert")
+        conn.execute("DROP TRIGGER IF EXISTS pods_project_update")
+        conn.execute("DROP TABLE IF EXISTS projects")
         conn.executemany(
             "INSERT INTO pods (pod_name, content, project, category, deleted_at) "
             "VALUES (?, ?, ?, ?, ?)",
@@ -56,6 +59,13 @@ class TestSchema:
             ],
         )
         conn.commit()
+        pods_before_migration = [
+            tuple(row)
+            for row in conn.execute(
+                "SELECT id, pod_name, content, project, category, deleted_at "
+                "FROM pods ORDER BY id"
+            )
+        ]
 
         project_migration = migrate.MIGRATIONS_DIR / "006_projects.py"
         assert project_migration.is_file()
@@ -66,6 +76,13 @@ class TestSchema:
             row["name"]
             for row in conn.execute("SELECT name FROM projects ORDER BY name")
         ] == ["archived", "legacy"]
+        assert [
+            tuple(row)
+            for row in conn.execute(
+                "SELECT id, pod_name, content, project, category, deleted_at "
+                "FROM pods ORDER BY id"
+            )
+        ] == pods_before_migration
 
         conn.execute(
             "INSERT INTO pods (pod_name, content, project, category) "
