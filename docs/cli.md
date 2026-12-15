@@ -189,11 +189,22 @@ client's tokens but keeps its registration. Neither mutation accepts `--json`.
 
 ## Interactive prompts
 
-Missing required fields prompt (`pod add` with no flags). With no stdin, the
-prompt fails with exit `2` instead of hanging or printing `Aborted!`. Its
-`source` field is `rest` or `local-db`, depending on whether the server answered
-the initial probe. Interactive prompts can write prompt text to stdout before
-the JSON error; pass required fields as flags when piping the output.
+On a terminal, `pod add` prompts for missing required fields and an optional
+project. Without a terminal it never prompts: missing required fields return a
+400 error and exit `2`. Name, category, and content cannot be empty or consist
+only of whitespace, whether supplied as flags or at a prompt.
+
+With no update flags, `pod update <id>` prompts on a terminal using the current
+values as defaults. Without a terminal it returns 422. Prompts, confirmations,
+and interactive update change summaries go to stderr; JSON stdout contains
+only the response envelope. Ctrl-C and EOF at a prompt return a 400 error (or
+an error on stderr with `--text`).
+
+An omitted `--project` leaves the project unchanged. Use
+`pod update <id> --project ""` to clear it to SQL NULL, either alone or with
+other flags. REST PATCH accepts an empty string or JSON null to clear `project`;
+omitting it leaves the project unchanged. These semantics also apply when the
+CLI falls back to the local database.
 
 Name, `category`, and `content` are required; `project` is optional, so a pod
 can be captured with no project in one step. Anything beyond those three must
