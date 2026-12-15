@@ -9,7 +9,7 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 import cli_transport
-from db import database, migrate
+from db import database, db_operations, migrate
 
 
 @pytest.fixture
@@ -161,7 +161,7 @@ def test_rest_application_error_does_not_fall_back_to_database(
 
     assert exc.value.status == 409
     assert transport.source == "rest"
-    assert database.get_project("taken") is None
+    assert db_operations.get_project("taken") is None
 
 
 def test_ambiguous_write_failure_is_not_retried_through_database(
@@ -196,7 +196,7 @@ def test_ambiguous_write_failure_is_not_retried_through_database(
     assert exc.value.status == 503
     assert transport.source == "rest"
     assert calls == ["GET", "POST"]
-    assert database.get_project("ambiguous") is None
+    assert db_operations.get_project("ambiguous") is None
 
 
 def test_http_error_body_is_preserved_without_database_retry(
@@ -235,4 +235,4 @@ def test_http_error_body_is_preserved_without_database_retry(
 
     assert exc.value.status == 409
     assert exc.value.message == "Project already exists"
-    assert database.get_project("taken") is None
+    assert db_operations.get_project("taken") is None
