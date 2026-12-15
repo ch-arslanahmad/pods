@@ -920,10 +920,16 @@ def test_delete_confirmation_uses_stderr(runner, monkeypatch):
     assert "Delete pod" in result.stderr
 
 
-def test_add_optional_project_cancellation(runner, monkeypatch):
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_add_optional_project_cancellation(runner, monkeypatch, interrupt):
     from types import SimpleNamespace
+    import click
 
     monkeypatch.setattr(pod_cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+    if interrupt:
+        def cancel(*args, **kwargs):
+            raise click.Abort() from KeyboardInterrupt()
+        monkeypatch.setattr(click, "prompt", cancel)
     result = runner.invoke(pod_cli.cli, ["add", "--name", "n", "--category", "c", "--content", "x"])
     assert result.exit_code == 2
     assert json.loads(result.stdout)["status"] == 400
