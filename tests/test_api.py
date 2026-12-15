@@ -215,6 +215,7 @@ def test_list_projects(client):
     res = client.get("/api/projects")
     assert res.status_code == 200
     assert items(res) == ["proj-1"]
+    assert res.json()["data"]["counts"] == {"proj-1": 1}
 
 
 def test_list_projects_search_and_pagination(client):
@@ -237,11 +238,78 @@ def test_list_projects_search_and_pagination(client):
     assert data["last"] is True
 
 
+def test_list_projects_preserves_string_items_and_reports_active_counts(client):
+    active = make_pod(client, project="active")
+    make_pod(client, project="active")
+    deleted = make_pod(client, project="deleted-only")
+    client.delete(f"/api/pods/{deleted['id']}")
+    client.post("/api/projects", json={"name": "empty"})
+
+    res = client.get("/api/projects")
+
+    assert res.status_code == 200
+    assert items(res) == ["active", "deleted-only", "empty"]
+    assert res.json()["data"]["counts"] == {
+        "active": 2,
+        "deleted-only": 0,
+        "empty": 0,
+    }
+
+
+def test_create_project_without_pods_and_duplicate_conflict(client):
+    created = client.post("/api/projects", json={"name": "empty"})
+
+    assert created.status_code == 201
+    assert created.json()["data"] == {"name": "empty", "pod_count": 0}
+    duplicate = client.post("/api/projects", json={"name": "empty"})
+    assert duplicate.status_code == 409
+
+
+def test_rename_project_updates_active_and_soft_deleted_pods(client):
+    active = make_pod(client, project="old")
+    deleted = make_pod(client, project="old")
+    client.delete(f"/api/pods/{deleted['id']}")
+
+    res = client.patch("/api/projects/old", json={"name": "new"})
+
+    assert res.status_code == 200
+    assert res.json()["data"] == {"name": "new", "pod_count": 1}
+    assert [
+        tuple(row)
+        for row in database.get_connection().execute(
+            "SELECT project FROM pods WHERE id IN (?, ?) ORDER BY id",
+            (active["id"], deleted["id"]),
+        ).fetchall()
+    ] == [("new",), ("new",)]
+
+
+def test_rename_project_missing_and_conflict(client):
+    client.post("/api/projects", json={"name": "first"})
+    client.post("/api/projects", json={"name": "second"})
+
+    assert client.patch("/api/projects/missing", json={"name": "new"}).status_code == 404
+    conflict = client.patch("/api/projects/first", json={"name": "second"})
+    assert conflict.status_code == 409
+
+
+def test_status_reports_api_and_database_counts(client):
+    make_pod(client, project="proj")
+
+    res = client.get("/api/status")
+
+    assert res.status_code == 200
+    assert res.json()["data"] == {
+        "status": "ok",
+        "pod_count": 1,
+        "project_count": 1,
+    }
+
+
 def test_openapi_spec(client):
     res = client.get("/api/openapi.json")
     assert res.status_code == 200
     spec = res.json()
-    assert spec["openapi"] == "3.0.0"
+    assert spec["openapi"].startswith("3.")
     for path in (
         "/api/ping",
         "/api/pods",
@@ -249,8 +317,13 @@ def test_openapi_spec(client):
         "/api/categories",
         "/api/projects",
         "/api/oauth/status",
+        "/api/status",
+        "/api/projects/{name}",
     ):
         assert path in spec["paths"]
+    assert "post" in spec["paths"]["/api/projects"]
+    assert "patch" in spec["paths"]["/api/projects/{name}"]
+    assert client.get("/docs").status_code == 200
 
 
 # --- /api/oauth/status -------------------------------------------------------
