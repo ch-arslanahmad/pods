@@ -105,6 +105,14 @@ def test_rename_project_updates_pods_atomically(pods_db):
     assert db_operations.get_pod(active_id)["project"] == "new-name"
     assert db_operations.get_pod(deleted_id) is None
     assert db_operations.list_projects() == ["new-name"]
+    rows = db_operations.db.get_connection().execute(
+        "SELECT id, pod_name, content, category, deleted_at IS NOT NULL "
+        "FROM pods ORDER BY id"
+    ).fetchall()
+    assert [tuple(row) for row in rows] == [
+        (active_id, "a", "x", "cat-a", 0),
+        (deleted_id, "b", "y", "cat-b", 1),
+    ]
 
 
 def test_rename_project_missing_and_conflict(pods_db):

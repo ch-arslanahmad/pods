@@ -1,9 +1,13 @@
 -- single source of truth — edit this file, then rebuild the DB
+CREATE TABLE IF NOT EXISTS projects (
+    name TEXT PRIMARY KEY COLLATE BINARY
+);
+
 CREATE TABLE IF NOT EXISTS pods (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     pod_name    TEXT NOT NULL,
     content     TEXT NOT NULL DEFAULT '{}',   -- one JSON bag, not two
-    project     TEXT,                          -- plain text label, not a FK (for now); NULL = standalone
+    project     TEXT,                          -- synchronized with projects; NULL = standalone
     category    TEXT NOT NULL DEFAULT 'general',
     created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -14,6 +18,22 @@ CREATE TABLE IF NOT EXISTS pods (
 
 CREATE INDEX IF NOT EXISTS idx_pods_category ON pods(category);
 CREATE INDEX IF NOT EXISTS idx_pods_project  ON pods(project);
+
+-- Preserve every existing project name, including names with no active pods.
+INSERT OR IGNORE INTO projects (name)
+SELECT DISTINCT project FROM pods WHERE project IS NOT NULL;
+
+-- Keep project entities in sync with every pod assignment path, including
+-- MCP tools and seed imports that write directly through the database layer.
+CREATE TRIGGER IF NOT EXISTS pods_project_insert AFTER INSERT ON pods
+WHEN NEW.project IS NOT NULL BEGIN
+    INSERT OR IGNORE INTO projects (name) VALUES (NEW.project);
+END;
+
+CREATE TRIGGER IF NOT EXISTS pods_project_update AFTER UPDATE OF project ON pods
+WHEN NEW.project IS NOT NULL BEGIN
+    INSERT OR IGNORE INTO projects (name) VALUES (NEW.project);
+END;
 
 CREATE VIRTUAL TABLE IF NOT EXISTS pods_fts USING fts5(
     pod_name, content, category,project, -- search across every value
