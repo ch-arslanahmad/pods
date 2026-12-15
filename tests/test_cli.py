@@ -550,7 +550,14 @@ def test_rotate_unknown_platform_fails(runner):
 def test_add_help_lists_required_fields_options_and_example(runner):
     result = invoke(runner, ["add", "--help"])
 
-    for option in ("--name", "--category", "--content", "--project", "--text"):
+    for option in (
+        "--name",
+        "--category",
+        "--content",
+        "--project",
+        "--text",
+        "--json",
+    ):
         assert option in result.stdout
     assert "Required: name, category, and content." in result.stdout
     assert "Optional: project." in result.stdout
