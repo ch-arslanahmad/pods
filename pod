@@ -13,6 +13,7 @@
 import json
 import os
 import signal
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from sqlite3 import DatabaseError
 
 import click
 
+import cli_transport
 import db.db_operations as db
 import tunnel
 from auth import cli as auth_cli, storage
@@ -107,7 +109,7 @@ def _section(title: str, subtitle: str | None = None) -> None:
 # Command tiers for --help: 15 verbs in one flat list reads as noise, so the
 # help output names the layers instead of renaming or regrouping commands.
 _HELP_SECTIONS = [
-    ("Data", "add find get update delete"),
+    ("Data", "add find get update delete projects"),
     ("Database", "migrate backup restore"),
     ("Remote access", "server tunnel oauth"),
     ("Checks", "status doctor"),
@@ -150,34 +152,50 @@ auth_cli.register(cli)
 
 # Exit code mirrors the equivalent HTTP response. 500 is clamped to 1:
 # process exit codes are 0-255. See docs/cli.md.
-_STATUS_EXIT = {200: 0, 201: 0, 400: 2, 404: 404, 409: 409, 422: 422, 500: 1}
+_STATUS_EXIT = {200: 0, 201: 0, 400: 2, 404: 148, 409: 153, 422: 166, 500: 1}
 
 
 def _emit(payload: dict) -> None:
     click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
-def _emit_result(status: int, data, as_text: bool) -> None:
+def _emit_result(
+    status: int, data, as_text: bool, transport: cli_transport.CLITransport
+) -> None:
     """Success: RESTY envelope by default, silent with --text (caller prints)."""
     if not as_text:
-        _emit({"status": status, "data": data})
+        _emit({"status": status, "source": transport.source, "data": data})
 
 
-def _emit_error(status: int, message: str, as_text: bool) -> None:
+def _print_source_line(transport: cli_transport.CLITransport) -> None:
+    click.echo(click.style(transport.source_line(), fg="bright_black"))
+
+
+def _emit_error(
+    status: int,
+    message: str,
+    as_text: bool,
+    transport: cli_transport.CLITransport,
+) -> None:
     """Errors are JSON too, so agents never have to parse prose."""
     if as_text:
         click.echo(f"Error: {message}", err=True)
+        _print_source_line(transport)
     else:
-        _emit({"status": status, "error": message})
-    raise SystemExit(_STATUS_EXIT[status])
+        _emit({"status": status, "source": transport.source, "error": message})
+    raise SystemExit(_STATUS_EXIT.get(status, 1))
 
 
-def _prompt_required(label: str, as_text: bool) -> str:
+def _prompt_required(
+    label: str, as_text: bool, transport: cli_transport.CLITransport
+) -> str:
     try:
         return click.prompt(label, type=str).strip()
     except click.Abort:
         # EOF/Ctrl-C on a prompt: fail as JSON, never "Aborted!" prose
-        _emit_error(400, f"{label} is required. Pass it as a flag.", as_text)
+        _emit_error(
+            400, f"{label} is required. Pass it as a flag.", as_text, transport
+        )
 
 
 def _prompt_optional(label: str, as_text: bool, default: str | None = None) -> str | None:
@@ -261,8 +279,9 @@ def migrate() -> None:
 @click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
 def find(query, category, project, created_after, created_before, limit, offset, sort_by, sort_order, as_text, as_json):
     """Find pods by text and filters. Outputs a JSON envelope by default."""
+    transport = cli_transport.CLITransport()
     try:
-        pods = db.find_pods(
+        pods = transport.find_pods(
             query=query,
             category=category,
             project=project,
@@ -273,18 +292,22 @@ def find(query, category, project, created_after, created_before, limit, offset,
             sort_by=sort_by,
             sort_order=sort_order,
         )
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
     except DatabaseError as e:
-        _emit_error(500, f"Query failed: {e}", as_text)
+        _emit_error(500, f"Query failed: {e}", as_text, transport)
 
     if as_text:
         if not pods:
             click.echo("No pods found.")
+            _print_source_line(transport)
             return
         for pod in pods:
             project_value = pod.get("project") or "-"
             click.echo(f"[{pod['id']}] {pod['pod_name']} ({pod['category']}, {project_value})")
+        _print_source_line(transport)
         return
-    _emit_result(200, pods, as_text=False)
+    _emit_result(200, pods, as_text=False, transport=transport)
 
 
 @cli.command()
@@ -296,23 +319,31 @@ def find(query, category, project, created_after, created_before, limit, offset,
 @click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
 def add(pod_name, category, project, content, as_text, as_json):
     """Create a pod (prompts for missing required fields)."""
+    transport = cli_transport.CLITransport()
     if pod_name is None:
-        pod_name = _prompt_required("Name", as_text)
+        pod_name = _prompt_required("Name", as_text, transport)
     if category is None:
-        category = _prompt_required("Category", as_text)
+        category = _prompt_required("Category", as_text, transport)
     if content is None:
-        content = _prompt_required("Content", as_text)
+        content = _prompt_required("Content", as_text, transport)
     if project is None and sys.stdin.isatty():
         project = _prompt_optional("Project (optional)", as_text)
     try:
-        pod_id = db.create_pod(pod_name=pod_name, content=content, project=project, category=category)
+        status, pod = transport.create_pod(
+            pod_name=pod_name,
+            content=content,
+            project=project,
+            category=category,
+        )
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
     except DatabaseError as e:
-        _emit_error(500, f"Create failed: {e}", as_text)
-    pod = db.get_pod(pod_id)
+        _emit_error(500, f"Create failed: {e}", as_text, transport)
     if as_text:
-        click.echo(f"Created pod {pod_id}.")
+        click.echo(f"Created pod {pod['id']}.")
+        _print_source_line(transport)
         return
-    _emit_result(201, pod, as_text=False)
+    _emit_result(status, pod, as_text=False, transport=transport)
 
 
 @cli.command("get")
@@ -321,13 +352,18 @@ def add(pod_name, category, project, content, as_text, as_json):
 @click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
 def get_pod_cmd(pod_id, as_text, as_json):
     """Show one pod by ID."""
-    pod = db.get_pod(pod_id)
+    transport = cli_transport.CLITransport()
+    try:
+        pod = transport.get_pod(pod_id)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
     if pod is None:
-        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+        _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
     if as_text:
         _print_pod(pod)
+        _print_source_line(transport)
         return
-    _emit_result(200, pod, as_text=False)
+    _emit_result(200, pod, as_text=False, transport=transport)
 
 
 @cli.command()
@@ -340,9 +376,13 @@ def get_pod_cmd(pod_id, as_text, as_json):
 @click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
 def update(pod_id, pod_name, category, project, content, as_text, as_json):
     """Update a pod by ID."""
-    existing = db.get_pod(pod_id)
+    transport = cli_transport.CLITransport()
+    try:
+        existing = transport.get_pod(pod_id)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
     if existing is None:
-        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+        _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
 
     if pod_name is None and category is None and project is None and content is None:
         if not sys.stdin.isatty():
@@ -350,6 +390,7 @@ def update(pod_id, pod_name, category, project, content, as_text, as_json):
                 422,
                 "No fields to update. Pass --name/--category/--project/--content.",
                 as_text,
+                transport,
             )
         pod_name = _prompt_optional("Name", as_text, existing["pod_name"])
         category = _prompt_optional("Category", as_text, existing["category"])
@@ -357,21 +398,24 @@ def update(pod_id, pod_name, category, project, content, as_text, as_json):
         content = _prompt_optional("Content", as_text, existing.get("content"))
 
     try:
-        updated = db.update_pod(
-            pod_id=pod_id,
+        status, updated = transport.update_pod(
+            pod_id,
             pod_name=pod_name,
             content=content,
             project=project,
             category=category,
         )
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
     except DatabaseError as e:
-        _emit_error(500, f"Update failed: {e}", as_text)
+        _emit_error(500, f"Update failed: {e}", as_text, transport)
     if updated is None:
-        _emit_error(422, "No fields to update.", as_text)
+        _emit_error(422, "No fields to update.", as_text, transport)
     if as_text:
         click.echo(f"Updated pod {pod_id}.")
+        _print_source_line(transport)
         return
-    _emit_result(200, updated, as_text=False)
+    _emit_result(status, updated, as_text=False, transport=transport)
 
 
 @cli.command()
@@ -381,29 +425,124 @@ def update(pod_id, pod_name, category, project, content, as_text, as_json):
 @click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
 def delete(pod_id, yes, as_text, as_json):
     """Delete a pod by ID (soft delete)."""
-    pod = db.get_pod(pod_id)
+    transport = cli_transport.CLITransport()
+    try:
+        pod = transport.get_pod(pod_id)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
     if pod is None:
-        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+        _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
     if not yes:
         if not sys.stdin.isatty():
-            _emit_error(400, "Confirmation required. Re-run with --yes.", as_text)
+            _emit_error(
+                400, "Confirmation required. Re-run with --yes.", as_text, transport
+            )
         confirmed = click.confirm(f"Delete pod {pod_id} '{pod['pod_name']}'?", default=False)
         if not confirmed:
             if as_text:
                 click.echo("Cancelled.")
+                _print_source_line(transport)
                 return
-            _emit_result(200, {"deleted": False, "id": pod_id}, as_text=False)
+            _emit_result(
+                200,
+                {"deleted": False, "id": pod_id},
+                as_text=False,
+                transport=transport,
+            )
             return
     try:
-        deleted = db.delete_pod(pod_id)
+        status, result = transport.delete_pod(pod_id)
+        deleted = result["deleted"]
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
     except DatabaseError as e:
-        _emit_error(500, f"Delete failed: {e}", as_text)
+        _emit_error(500, f"Delete failed: {e}", as_text, transport)
     if not deleted:
-        _emit_error(404, f"Pod {pod_id} not found.", as_text)
+        _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
     if as_text:
         click.echo(f"Deleted pod {pod_id}.")
+        _print_source_line(transport)
         return
-    _emit_result(200, {"deleted": True, "id": pod_id}, as_text=False)
+    _emit_result(
+        status,
+        {"deleted": True, "id": pod_id},
+        as_text=False,
+        transport=transport,
+    )
+
+
+@cli.group(invoke_without_command=True)
+@click.option("--text", "as_text", is_flag=True, help="Plain project/count list.")
+@click.pass_context
+def projects(ctx, as_text):
+    """List, create, or rename projects."""
+    if ctx.invoked_subcommand is not None:
+        return
+
+    transport = cli_transport.CLITransport()
+    try:
+        project_rows = transport.list_projects()
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Project query failed: {e}", as_text, transport)
+
+    if as_text:
+        for project in project_rows:
+            click.echo(f"{project['name']}\t{project['pod_count']}")
+    else:
+        _section("Projects")
+        if not project_rows:
+            click.echo("  No projects.")
+        else:
+            width = max(7, max(len(project["name"]) for project in project_rows))
+            header = click.style(f"{'Project':<{width}}", bold=True)
+            click.echo(f"  {header}  Pods")
+            for project in project_rows:
+                name = click.style(f"{project['name']:<{width}}", fg="cyan")
+                count = project["pod_count"]
+                pod_label = "pod" if count == 1 else "pods"
+                click.echo(f"  {name}  {count} {pod_label}")
+    _print_source_line(transport)
+
+
+@projects.command("create")
+@click.argument("name")
+def projects_create(name):
+    """Create an empty project."""
+    transport = cli_transport.CLITransport()
+    try:
+        status, project = transport.create_project(name)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, False, transport)
+    except sqlite3.IntegrityError:
+        _emit_error(409, "Project already exists", False, transport)
+    except ValueError as e:
+        _emit_error(400, str(e), False, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Project create failed: {e}", False, transport)
+    _emit_result(status, project, as_text=False, transport=transport)
+
+
+@projects.command("rename")
+@click.argument("old_name")
+@click.argument("new_name")
+def projects_rename(old_name, new_name):
+    """Rename a project and update its pod assignments."""
+    transport = cli_transport.CLITransport()
+    try:
+        status, project = transport.rename_project(old_name, new_name)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, False, transport)
+    except sqlite3.IntegrityError:
+        _emit_error(409, "Project already exists", False, transport)
+    except ValueError as e:
+        _emit_error(400, str(e), False, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Project rename failed: {e}", False, transport)
+    if project is None:
+        _emit_error(404, f"Project {old_name} not found.", False, transport)
+    _emit_result(status, project, as_text=False, transport=transport)
 
 
 @cli.command()
@@ -470,6 +609,11 @@ def status():
         _row("URL", f"http://localhost:{port}", "cyan")
     else:
         _row("Server", "● not running", "red")
+
+    if cli_transport.server_reachable():
+        _row("Source", "REST", "cyan")
+    else:
+        _row("Source", "local DB (fallback)", "yellow")
 
     # pod count — a fresh/unmigrated DB has no pods table yet
     try:
