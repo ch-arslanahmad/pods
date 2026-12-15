@@ -23,8 +23,9 @@ class _ServerUnavailable(Exception):
 
 
 def server_reachable(
-    base_url: str = API_BASE_URL, timeout: float = REQUEST_TIMEOUT
+    base_url: str | None = None, timeout: float = REQUEST_TIMEOUT
 ) -> bool:
+    base_url = base_url or API_BASE_URL
     request = Request(f"{base_url.rstrip('/')}/api/ping", method="GET")
     try:
         with urlopen(request, timeout=timeout):
@@ -39,9 +40,9 @@ def server_reachable(
 
 class CLITransport:
     def __init__(
-        self, base_url: str = API_BASE_URL, timeout: float = REQUEST_TIMEOUT
+        self, base_url: str | None = None, timeout: float = REQUEST_TIMEOUT
     ):
-        self.base_url = base_url.rstrip("/")
+        self.base_url = (base_url or API_BASE_URL).rstrip("/")
         self.timeout = timeout
         self.source = "rest" if server_reachable(self.base_url, timeout) else "local-db"
         self._warned = False
