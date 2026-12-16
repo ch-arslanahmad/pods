@@ -1,6 +1,6 @@
 # ADR 0003: Public Ingress via Tailscale Funnel and Ngrok Static Domain
 
-**Status:** Accepted & Implemented  
+**Status:** Accepted & Implemented
 **Date:** 2026-11-10 (Updated 2026-11-15)
 
 ## Context
