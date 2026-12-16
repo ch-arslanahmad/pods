@@ -91,6 +91,7 @@ export interface PodQuery {
   category?: string
   project?: string
   projectless?: boolean
+  pinned?: boolean
   limit?: number
   offset?: number
   page?: number
@@ -151,7 +152,17 @@ export const api = {
     }),
   listCategories: () => request<string[]>("/api/categories"),
   listProjects: (query: ProjectQuery = {}) =>
-    request<Page<string>>(`/api/projects?${toSearchParams(query).toString()}`),
+    request<Page<string> & { counts: Record<string, number> }>(`/api/projects?${toSearchParams(query).toString()}`),
+  createProject: (name: string) =>
+    request<{ name: string; pod_count: number }>("/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  renameProject: (oldName: string, name: string) =>
+    request<{ name: string; pod_count: number }>(`/api/projects/${encodeURIComponent(oldName)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
   oauthStatus: () => request<ConnectionStatus[]>("/api/oauth/status"),
   tunnelStatus: () => request<TunnelStatus>("/api/tunnel"),
   tunnelAction: (action: "start" | "stop" | "restart", provider: string) =>

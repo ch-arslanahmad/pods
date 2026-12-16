@@ -68,6 +68,7 @@ export function usePodsWorkspace() {
   const [projects, setProjects] = useState<string[]>([])
   const [projectTotal, setProjectTotal] = useState(0)
   const [projectResults, setProjectResults] = useState<string[]>([])
+  const [projectCounts, setProjectCounts] = useState<Record<string, number>>({})
   const [projectPagination, setProjectPagination] = useState<PageMeta | null>(null)
   const [projectLoading, setProjectLoading] = useState(true)
   const [connections, setConnections] = useState<ConnectionStatus[]>([])
@@ -101,6 +102,7 @@ export function usePodsWorkspace() {
   )
   const [projectFilter, setProjectFilter] = useState("all")
   const [projectless, setProjectless] = useState(false)
+  const [pinnedOnly, setPinnedOnly] = useState(false)
   const selectedProject = selectedProjectDrilldown ?? projectFilter
   const setSelectedProject = (value: string) => {
     setProjectless(false)
@@ -178,6 +180,7 @@ export function usePodsWorkspace() {
     selectedCategory,
     selectedProject,
     projectless,
+    pinnedOnly,
     timeFilter,
     sortBy,
   ].join("\u0000")
@@ -260,6 +263,7 @@ export function usePodsWorkspace() {
               ? undefined
               : selectedProject,
           projectless: projectless || undefined,
+          pinned: pinnedOnly || undefined,
           created_after:
             timeFilter === "all" ? undefined : dateDaysAgo(timeFilter === "7d" ? 7 : 30),
           sort_by: sort.sort_by,
@@ -285,7 +289,7 @@ export function usePodsWorkspace() {
         setLoading(false)
       }
     },
-    [debouncedQuery, selectedCategory, selectedProject, projectless, showError, sortBy, timeFilter]
+    [debouncedQuery, selectedCategory, selectedProject, projectless, pinnedOnly, showError, sortBy, timeFilter]
   )
 
   useEffect(() => {
@@ -303,6 +307,7 @@ export function usePodsWorkspace() {
           size: PROJECT_PAGE_SIZE,
         })
         setProjectResults(result.items)
+        setProjectCounts(result.counts)
         setProjectPagination({
           page: result.page,
           size: result.size,
@@ -326,6 +331,19 @@ export function usePodsWorkspace() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- async query load
     void refreshProjects(projectPage)
   }, [projectPage, refreshProjects])
+
+  const saveProject = async (name: string, oldName?: string) => {
+    try {
+      if (oldName !== undefined) await api.renameProject(oldName, name)
+      else await api.createProject(name)
+      await Promise.all([refreshProjects(projectPage), refreshMeta(), refreshLibrary()])
+      notify(oldName === undefined ? "Project created" : "Project renamed")
+      return true
+    } catch (reason) {
+      showError(reason)
+      return false
+    }
+  }
 
   const activePod = useMemo(() => {
     const candidates =
@@ -592,6 +610,7 @@ export function usePodsWorkspace() {
 
   const drillIntoProject = (projectName: string) => {
     setProjectless(false)
+    setPinnedOnly(false)
     setProjectFilter(projectName)
     routerNavigate(`/pods?project=${encodeURIComponent(projectName)}`)
   }
@@ -633,6 +652,7 @@ export function usePodsWorkspace() {
     if (!selectedProjectDrilldown) setSelectedProject("all")
     setTimeFilter("all")
     setProjectless(false)
+    setPinnedOnly(false)
   }
 
   const runTunnelAction = async (
@@ -688,6 +708,8 @@ export function usePodsWorkspace() {
     totalPods: podPagination?.totalElements ?? 0,
     totalProjects: projectTotal,
     projectResults,
+    projectCounts,
+    saveProject,
     projectPagination,
     projectLoading,
     libraryLoading,
@@ -711,6 +733,8 @@ export function usePodsWorkspace() {
     setSelectedProject,
     projectless,
     setProjectless,
+    pinnedOnly,
+    setPinnedOnly,
     timeFilter,
     setTimeFilter,
     sortBy,

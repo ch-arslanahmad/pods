@@ -54,6 +54,8 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
     selectedProject,
     projectless,
     setProjectless,
+    pinnedOnly,
+    setPinnedOnly,
     setSelectedProject,
     timeFilter,
     setTimeFilter,
@@ -171,6 +173,14 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
                 className="w-full text-sm sm:w-40"
               />
             )}
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-pressed={pinnedOnly}
+              onClick={() => setPinnedOnly(!pinnedOnly)}
+            >
+              {pinnedOnly ? "Showing pinned" : "Pinned pods"}
+            </Button>
             {!selectedProjectDrilldown && (
               <Button
                 variant="secondary"

@@ -54,8 +54,9 @@ export default function App() {
             path="/projects"
             element={
               <ProjectsPage
-                pods={workspace.libraryPods}
                 projects={workspace.projectResults}
+                counts={workspace.projectCounts}
+                onSaveProject={workspace.saveProject}
                 totalProjects={workspace.projectPagination?.totalElements ?? workspace.totalProjects}
                 loading={workspace.projectLoading}
                 searchQuery={workspace.projectSearch}

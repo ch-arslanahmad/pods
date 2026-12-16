@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Folder, Search, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -5,11 +6,11 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Pager } from "@/components/pager"
-import type { Pod } from "@/lib/types"
 
 interface ProjectsPageProps {
-  pods: Pod[]
   projects: string[]
+  counts: Record<string, number>
+  onSaveProject: (name: string, oldName?: string) => Promise<boolean>
   totalProjects: number
   loading: boolean
   searchQuery: string
@@ -22,8 +23,9 @@ interface ProjectsPageProps {
 }
 
 export function ProjectsPage({
-  pods,
   projects,
+  counts,
+  onSaveProject,
   totalProjects,
   loading,
   searchQuery,
@@ -34,6 +36,21 @@ export function ProjectsPage({
   onDrillProject,
   onCreatePod,
 }: ProjectsPageProps) {
+  const [name, setName] = useState("")
+  const [editing, setEditing] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (!name.trim() || busy) return
+    setBusy(true)
+    try {
+      if (await onSaveProject(name.trim(), editing ?? undefined)) {
+        setName("")
+        setEditing(null)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <section className="flex flex-col gap-4">
       <div>
@@ -55,6 +72,14 @@ export function ProjectsPage({
           Select a project to filter and manage its pods.
         </p>
       </div>
+
+      <Card className="p-2.5">
+        <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void save() }}>
+          <Input aria-label={editing === null ? "New project name" : "Rename project"} value={name} onChange={(event) => setName(event.target.value)} />
+          <Button type="submit" disabled={busy || !name.trim()}>{editing === null ? "Create project" : "Save name"}</Button>
+          {editing !== null && <Button type="button" variant="secondary" onClick={() => { setEditing(null); setName("") }}>Cancel</Button>}
+        </form>
+      </Card>
 
       <Card className="p-2.5">
         <div className="relative">
@@ -107,7 +132,7 @@ export function ProjectsPage({
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {projects.map((project) => {
-            const count = pods.filter((pod) => pod.project === project).length
+            const count = counts[project] ?? 0
 
             return (
               <Card key={project} className="p-0 transition-colors hover:border-[var(--action-primary)]">
@@ -132,6 +157,9 @@ export function ProjectsPage({
                     {count} pods
                   </Badge>
                 </button>
+                <Button variant="secondary" size="sm" onClick={() => { setEditing(project); setName(project) }} aria-label={`Rename ${project}`}>
+                  Rename
+                </Button>
               </Card>
             )
           })}
