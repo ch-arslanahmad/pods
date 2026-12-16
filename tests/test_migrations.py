@@ -1,6 +1,7 @@
 import pytest
 import sqlite3
 import shutil
+import importlib
 from pathlib import Path
 
 from db import migrate
@@ -17,6 +18,14 @@ def migration_count() -> int:
 
 
 class TestSchema:
+    def test_pin_migration_defaults_existing_pods_to_unpinned(self, conn):
+        conn.execute("CREATE TABLE pods (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO pods (id) VALUES (1)")
+        migration = importlib.import_module("db.migrations.007_pinned")
+        migration.upgrade(conn)
+        migration.upgrade(conn)
+        assert conn.execute("SELECT pinned FROM pods").fetchone()[0] == 0
+
     def test_creates_tables_and_triggers(self, conn):
         migrate.run(connection=conn)
         tables = {row["name"] for row in conn.execute(

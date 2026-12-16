@@ -101,6 +101,7 @@ def _pod_filter_sql(
     created_after: str | None,
     created_before: str | None,
     projectless: bool = False,
+    pinned: bool = False,
 ) -> tuple[str, list]:
     if query:
         sql = (
@@ -120,6 +121,8 @@ def _pod_filter_sql(
         params.append(project)
     if projectless:
         sql += " AND p.project IS NULL"
+    if pinned:
+        sql += " AND p.pinned = 1"
     if created_after:
         sql += " AND date(p.created_at) >= date(?)"
         params.append(created_after)
@@ -141,6 +144,7 @@ def find_pods(
     sort_by: str = "created_at",
     sort_order: str = "desc",
     projectless: bool = False,
+    pinned: bool = False,
 ) -> list[dict]:
     sort_columns = {
         "created_at": "created_at",
@@ -151,7 +155,7 @@ def find_pods(
     sort_direction = "ASC" if sort_order.lower() == "asc" else "DESC"
 
     base, params = _pod_filter_sql(
-        query, category, project, created_after, created_before, projectless
+        query, category, project, created_after, created_before, projectless, pinned
     )
     cursor = db.get_connection().cursor()
     cursor.execute(
@@ -168,9 +172,10 @@ def count_pods(
     created_after: str | None = None,
     created_before: str | None = None,
     projectless: bool = False,
+    pinned: bool = False,
 ) -> int:
     base, params = _pod_filter_sql(
-        query, category, project, created_after, created_before, projectless
+        query, category, project, created_after, created_before, projectless, pinned
     )
     cursor = db.get_connection().cursor()
     cursor.execute(f"SELECT COUNT(*){base}", params)
@@ -191,9 +196,10 @@ def update_pod(
     content: str | None = None,
     project: str | None = None,
     category: str | None = None,
+    pinned: bool | None = None,
 ) -> dict | None:
 
-    if all(value is None for value in (pod_name, content, project, category)):
+    if all(value is None for value in (pod_name, content, project, category, pinned)):
         return None
 
     conn = db.get_connection()
@@ -214,6 +220,9 @@ def update_pod(
     if category is not None:
         fields.append("category = ?")
         params.append(category)
+    if pinned is not None:
+        fields.append("pinned = ?")
+        params.append(int(pinned))
 
     fields.append("updated_at = datetime('now', 'localtime')")
 
