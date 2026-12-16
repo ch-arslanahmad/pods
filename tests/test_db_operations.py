@@ -38,6 +38,18 @@ def test_create_get_roundtrip(pods_db):
     assert pod["deleted_at"] is None
 
 
+def test_pin_state_and_filter_survive_updates(pods_db):
+    first = db_operations.create_pod("pinned", "text", None, "general")
+    second = db_operations.create_pod("other", "text", None, "general")
+    assert db_operations.get_pod(first)["pinned"] is False
+    assert db_operations.update_pod(first, pinned=True)["pinned"] is True
+    assert [pod["id"] for pod in db_operations.find_pods(pinned=True)] == [first]
+    assert db_operations.count_pods(pinned=True) == 1
+    db_operations.update_pod(first, pinned=False)
+    assert db_operations.find_pods(pinned=True) == []
+    assert db_operations.get_pod(second)["pinned"] is False
+
+
 def test_get_missing_pod_returns_none(pods_db):
     assert db_operations.get_pod(9999) is None
 
