@@ -51,13 +51,16 @@ CREATE TRIGGER IF NOT EXISTS pods_fts_insert AFTER INSERT ON pods BEGIN
     INSERT INTO pods_fts(rowid, pod_name, content, category, project) VALUES (new.id, new.pod_name, new.content, new.category, new.project);
 END;
 
--- after update: always delete old FTS entry, re-add only if pod isn't soft-deleted
--- handles content updates, soft-delete, and undelete in one trigger
+-- after update: delete the old FTS entry only when it existed, then re-add
+-- active rows. Soft-deleted rows have no FTS entry, so deleting them after
+-- optimize can corrupt the external-content FTS index.
 CREATE TRIGGER IF NOT EXISTS pods_fts_update AFTER UPDATE ON pods BEGIN
-    INSERT INTO pods_fts(pods_fts, rowid, pod_name, content, category, project) VALUES ('delete', old.id, old.pod_name, old.content, old.category, old.project); -- delete old entry
+    INSERT INTO pods_fts(pods_fts, rowid, pod_name, content, category, project)
+    SELECT 'delete', old.id, old.pod_name, old.content, old.category, old.project
+    WHERE old.deleted_at IS NULL;
     INSERT INTO pods_fts(rowid, pod_name, content, category, project)
-    SELECT new.id, new.pod_name, new.content,new.category, new.project
-    WHERE new.deleted_at IS NULL; -- insert new entry only if not soft-deleted
+    SELECT new.id, new.pod_name, new.content, new.category, new.project
+    WHERE new.deleted_at IS NULL;
 END;
 
 -- rebuild FTS index for any existing rows (safety net for re-runs)
