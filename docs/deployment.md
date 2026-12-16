@@ -18,6 +18,16 @@
 
 Listens on `0.0.0.0:8000` in HTTP mode. The UI is at `http://localhost:8000/ui/`; `/` redirects to it. OAuth discovery remains at root-level `/.well-known/*` endpoints.
 
+The Integrations page can revoke a client's tokens or rotate its secret after
+owner-password confirmation. Rotation displays the new secret once; copy it
+before closing the dialog. These actions require same-origin access over HTTPS,
+or direct loopback HTTP. Owner sessions expire after ten minutes and use an
+HttpOnly, SameSite cookie and CSRF token. A reverse proxy must be configured
+to pass the original HTTPS scheme through a trusted proxy configuration.
+This protection applies to credential-management endpoints, not all REST
+endpoints; do not expose the REST API to untrusted networks without separate
+access controls.
+
 ## OpenCode (stdio)
 
 OpenCode connects directly via stdio — no network needed.

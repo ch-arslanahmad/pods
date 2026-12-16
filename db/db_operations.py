@@ -89,7 +89,9 @@ def get_pod(pod_id: int) -> dict | None:
     row: Row = cursor.fetchone()
 
     if row:
-        return dict(row)
+        pod = dict(row)
+        pod["pinned"] = bool(pod["pinned"])
+        return pod
     else:
         return None
 
@@ -162,7 +164,10 @@ def find_pods(
         f"SELECT p.*{base} ORDER BY p.{sort_column} {sort_direction}, p.id DESC LIMIT ? OFFSET ?",
         [*params, limit, offset],
     )
-    return [dict(row) for row in cursor.fetchall()]
+    pods = [dict(row) for row in cursor.fetchall()]
+    for pod in pods:
+        pod["pinned"] = bool(pod["pinned"])
+    return pods
 
 
 def count_pods(

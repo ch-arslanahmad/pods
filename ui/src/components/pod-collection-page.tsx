@@ -186,7 +186,7 @@ export function PodCollectionPage({ workspace }: { workspace: PodsWorkspace }) {
                 variant="secondary"
                 size="sm"
                 aria-pressed={projectless}
-                onClick={() => setProjectless(!projectless)}
+                onClick={() => { setSelectedProject("all"); setProjectless(!projectless) }}
               >
                 {projectless ? "Showing unassigned" : "Without a project"}
               </Button>

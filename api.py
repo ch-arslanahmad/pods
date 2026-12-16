@@ -1,4 +1,6 @@
 import sqlite3
+import secrets
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -38,6 +40,10 @@ class ProjectRequest(BaseModel):
 
 class TunnelActionRequest(BaseModel):
     provider: str
+
+
+class OwnerLoginRequest(BaseModel):
+    password: str
 
 
 router = APIRouter()
@@ -246,6 +252,73 @@ async def get_status() -> JSONResponse:
 @router.get("/api/oauth/status", summary="Read-only OAuth connection status")
 async def oauth_status() -> JSONResponse:
     return _json(storage.get_oauth_status())
+
+
+def _owner_transport_allowed(request: Request) -> bool:
+    if request.url.scheme == "https":
+        return True
+    return (
+        request.url.hostname in {"localhost", "127.0.0.1", "::1"}
+        and request.client is not None
+        and request.client.host in {"127.0.0.1", "::1"}
+    )
+
+
+def _owner_origin_allowed(request: Request) -> bool:
+    return request.headers.get("origin") == f"{request.url.scheme}://{request.url.netloc}"
+
+
+@router.post("/api/owner/login", summary="Authenticate owner")
+async def owner_login(request: Request, body: OwnerLoginRequest) -> JSONResponse:
+    if not _owner_transport_allowed(request) or not _owner_origin_allowed(request):
+        return _error("Secure same-origin access required", 403)
+    now = time.monotonic()
+    attempts = [stamp for stamp in getattr(request.app.state, "owner_attempts", []) if now - stamp < 300]
+    request.app.state.owner_attempts = attempts
+    if len(attempts) >= 5:
+        return _error("Too many attempts", 429)
+    owner = storage.get_owner()
+    if owner is None or not core.verify_password(body.password, owner.password_hash, owner.salt):
+        attempts.append(now)
+        return _error("Invalid credentials", 401)
+    attempts.clear()
+    token = secrets.token_urlsafe(32)
+    csrf = secrets.token_urlsafe(32)
+    sessions = getattr(request.app.state, "owner_sessions", {})
+    sessions = {key: value for key, value in sessions.items() if value[1] > now}
+    sessions[core.hash_token(token)] = (csrf, now + 600)
+    request.app.state.owner_sessions = sessions
+    response = _json({"csrf": csrf})
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie("pods_owner", token, max_age=600, httponly=True,
+                        secure=request.url.scheme == "https", samesite="strict", path="/api/owner")
+    return response
+
+
+@router.post("/api/owner/oauth/{client_id}/{action}", summary="Manage OAuth credentials")
+async def owner_oauth_action(request: Request, client_id: str, action: str) -> JSONResponse:
+    if not _owner_transport_allowed(request) or not _owner_origin_allowed(request):
+        return _error("Secure same-origin access required", 403)
+    token = request.cookies.get("pods_owner")
+    sessions = getattr(request.app.state, "owner_sessions", {})
+    session = sessions.get(core.hash_token(token)) if token else None
+    if not session or session[1] <= time.monotonic():
+        return _error("Owner authentication required", 401)
+    if not secrets.compare_digest(request.headers.get("x-csrf-token", ""), session[0]):
+        return _error("Invalid CSRF token", 403)
+    if action not in {"revoke", "rotate"} or storage.get_client(client_id) is None:
+        return _error("Not found", 404)
+    if action == "rotate":
+        secret = core.generate_token()
+        if not storage.rotate_client_secret(client_id, core.hash_token(secret)):
+            return _error("Rotation failed", 500)
+        response = _json({"secret": secret})
+    else:
+        if not storage.revoke_client(client_id):
+            return _error("Revocation failed", 500)
+        response = _json({"revoked": True})
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/api/tunnel", summary="Read-only tunnel status")

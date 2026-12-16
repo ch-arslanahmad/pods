@@ -164,6 +164,17 @@ export const api = {
       body: JSON.stringify({ name }),
     }),
   oauthStatus: () => request<ConnectionStatus[]>("/api/oauth/status"),
+  ownerLogin: (password: string) =>
+    request<{ csrf: string }>("/api/owner/login", {
+      method: "POST",
+      cache: "no-store",
+      body: JSON.stringify({ password }),
+    }),
+  ownerOAuthAction: (clientId: string, action: "revoke" | "rotate", csrf: string) =>
+    request<{ secret?: string; revoked?: boolean }>(
+      `/api/owner/oauth/${encodeURIComponent(clientId)}/${action}`,
+      { method: "POST", cache: "no-store", headers: { "X-CSRF-Token": csrf } }
+    ),
   tunnelStatus: () => request<TunnelStatus>("/api/tunnel"),
   tunnelAction: (action: "start" | "stop" | "restart", provider: string) =>
     request<TunnelActionResult>(`/api/tunnel/${action}`, {

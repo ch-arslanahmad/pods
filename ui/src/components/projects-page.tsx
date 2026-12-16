@@ -121,7 +121,7 @@ export function ProjectsPage({
           ) : (
             <>
               <p className="max-w-sm text-xs text-text-muted">
-                Projects appear here when you assign them to a pod.
+                Create a project above, or assign a pod to a new project.
               </p>
               <Button variant="primary" size="sm" onClick={onCreatePod}>
                 Create a pod

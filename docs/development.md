@@ -53,6 +53,18 @@ development and testing.
 python3 -m pytest tests/
 ```
 
+For the optional browser smoke test, install Python Playwright and its Chromium
+browser separately, then start the UI development server on port 5178 and run:
+
+```bash
+cd ui
+pnpm exec vite --host 127.0.0.1 --port 5178
+# In another terminal, from ui:
+python tests/browser_smoke.py
+```
+
+The smoke test mocks API requests; it does not modify the working database.
+
 ## Database Migrations
 
 The database uses sequential migration files in `db/migrations/`. Migrations run

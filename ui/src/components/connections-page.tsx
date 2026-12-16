@@ -11,13 +11,50 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { api } from "@/lib/api"
 import type { PodsWorkspace } from "@/hooks/usePodsWorkspace"
 import { formatTimestamp } from "@/lib/pods"
 
 export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
-  const { connections, tunnel, runTunnelAction } = workspace
+  const { connections, tunnel, runTunnelAction, refreshConnections } = workspace
   const [busy, setBusy] = useState<string | null>(null)
   const [actionErrors, setActionErrors] = useState<Record<string, string>>({})
+  const [ownerAction, setOwnerAction] = useState<{ id: string; name: string; action: "revoke" | "rotate" } | null>(null)
+  const [password, setPassword] = useState("")
+  const [secret, setSecret] = useState<string | null>(null)
+  const [ownerError, setOwnerError] = useState("")
+  const [ownerBusy, setOwnerBusy] = useState(false)
+  const closeOwner = () => {
+    setOwnerAction(null)
+    setPassword("")
+    setSecret(null)
+    setOwnerError("")
+  }
+  const confirmOwnerAction = async () => {
+    if (!ownerAction || ownerBusy) return
+    if (!window.isSecureContext) {
+      setPassword("")
+      setOwnerError("Use HTTPS or localhost before entering the owner password.")
+      return
+    }
+    setOwnerBusy(true)
+    setOwnerError("")
+    try {
+      const { csrf } = await api.ownerLogin(password)
+      setPassword("")
+      const result = await api.ownerOAuthAction(ownerAction.id, ownerAction.action, csrf)
+      await refreshConnections()
+      if (result.secret) setSecret(result.secret)
+      else closeOwner()
+    } catch (reason) {
+      setPassword("")
+      setOwnerError(reason instanceof Error ? reason.message : "Action failed")
+    } finally {
+      setOwnerBusy(false)
+    }
+  }
 
   const act = async (
     provider: string,
@@ -128,6 +165,10 @@ export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
                       <p className="mt-0.5 text-xs text-text-default">
                         {formatTimestamp(connection.last_used_at)}
                       </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => setOwnerAction({ id: connection.client_id, name: connection.client_name, action: "revoke" })}>Revoke</Button>
+                      <Button size="sm" variant="secondary" onClick={() => setOwnerAction({ id: connection.client_id, name: connection.client_name, action: "rotate" })}>Rotate</Button>
                     </div>
                   </div>
                 ))}
@@ -296,6 +337,29 @@ export function ConnectionsPage({ workspace }: { workspace: PodsWorkspace }) {
 
         </aside>
       </div>
+      <Dialog open={ownerAction !== null} onOpenChange={(open) => { if (!open && !ownerBusy) closeOwner() }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{secret ? "New client secret" : `${ownerAction?.action === "rotate" ? "Rotate" : "Revoke"} ${ownerAction?.name}`}</DialogTitle></DialogHeader>
+          {secret ? (
+            <div>
+              <p>Copy this secret now. It will not be shown again. Reconnect the client using this secret.</p>
+              <code className="break-all">{secret}</code>
+              <Button onClick={closeOwner}>Done</Button>
+            </div>
+          ) : (
+            <form onSubmit={(event) => { event.preventDefault(); void confirmOwnerAction() }}>
+              <p>{ownerAction?.action === "rotate"
+                ? "This replaces the client secret, deletes pending codes, revokes existing tokens, and requires reconnection."
+                : "This deletes pending codes and revokes existing tokens. The client registration remains."}</p>
+              <label htmlFor="owner-password">Owner password</label>
+              <Input id="owner-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              {ownerError && <p role="alert">{ownerError}</p>}
+              <Button type="submit" disabled={!password || ownerBusy}>Confirm {ownerAction?.action}</Button>
+              <Button type="button" variant="secondary" disabled={ownerBusy} onClick={closeOwner}>Cancel</Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }

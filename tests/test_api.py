@@ -69,15 +69,61 @@ def test_list_projectless_pods_with_pagination(client):
 def test_pin_persists_and_filters(client):
     first = make_pod(client)
     second = make_pod(client)
-    assert not first["pinned"]
+    assert first["pinned"] is False
     response = client.patch(f"/api/pods/{first['id']}", json={"pinned": True})
     assert response.status_code == 200
-    assert response.json()["data"]["pinned"]
+    assert response.json()["data"]["pinned"] is True
     result = client.get("/api/pods", params={"pinned": "true"}).json()["data"]
     assert result["totalElements"] == 1
     assert [pod["id"] for pod in result["items"]] == [first["id"]]
+    assert client.get("/api/pods", params={"query": "alpha", "pinned": "true"}).json()["data"]["totalElements"] == 1
     assert not client.get(f"/api/pods/{second['id']}").json()["data"]["pinned"]
     assert not client.patch(f"/api/pods/{first['id']}", json={"pinned": False}).json()["data"]["pinned"]
+
+
+def test_oauth_management_requires_owner_session_and_csrf(client):
+    password = "owner-password-for-test"
+    password_hash, salt = core.hash_password(password)
+    assert storage.set_owner(password_hash, salt)
+    origin = {"origin": "https://testserver"}
+    url = "https://testserver/api/owner"
+    assert client.post("http://testserver/api/owner/login", json={"password": password}, headers={"origin": "http://testserver"}).status_code == 403
+    assert client.post(f"{url}/oauth/claude/revoke", headers=origin).status_code == 401
+    assert client.post(f"{url}/login", json={"password": password}, headers={"origin": "https://evil.example"}).status_code == 403
+    assert client.post(f"{url}/login", json={"password": "wrong"}, headers=origin).status_code == 401
+    login = client.post(f"{url}/login", json={"password": password}, headers=origin)
+    assert login.status_code == 200
+    assert "httponly" in login.headers["set-cookie"].lower()
+    csrf = login.json()["data"]["csrf"]
+    before = storage.get_client("claude").client_secret_hash
+    assert client.post(f"{url}/oauth/claude/revoke", headers=origin).status_code == 403
+    assert client.post(f"{url}/oauth/claude/rotate", headers={"origin": "https://evil.example", "x-csrf-token": csrf}).status_code == 403
+    assert storage.get_client("claude").client_secret_hash == before
+    headers = {**origin, "x-csrf-token": csrf}
+    response = client.post(f"{url}/oauth/claude/rotate", headers=headers)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    secret = response.json()["data"]["secret"]
+    assert storage.get_client("claude").client_secret_hash == core.hash_token(secret)
+    assert client.post(f"{url}/oauth/claude/revoke", headers=headers).status_code == 200
+    assert client.post(f"{url}/oauth/unknown/rotate", headers=headers).status_code == 404
+    for key, value in client.app.state.owner_sessions.items():
+        if value[0] == csrf:
+            client.app.state.owner_sessions[key] = (csrf, 0)
+    assert client.post(f"{url}/oauth/claude/revoke", headers=headers).status_code == 401
+
+
+def test_owner_login_limits_failed_attempts(client):
+    client.app.state.owner_attempts = []
+    origin = {"origin": "https://testserver"}
+    try:
+        for _ in range(5):
+            response = client.post("https://testserver/api/owner/login", json={"password": "wrong"}, headers=origin)
+            assert response.status_code == 401
+        response = client.post("https://testserver/api/owner/login", json={"password": "wrong"}, headers=origin)
+        assert response.status_code == 429
+    finally:
+        client.app.state.owner_attempts = []
 
 
 # --- /api/pods (GET + POST) -------------------------------------------------

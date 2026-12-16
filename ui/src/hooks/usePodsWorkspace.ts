@@ -498,6 +498,7 @@ export function usePodsWorkspace() {
       setPods((prev) => prev.map(update))
       setLibraryPods((prev) => prev.map(update))
       setActivePodDetail((prev) => (prev ? update(prev) : prev))
+      if (pinnedOnly && !updated.pinned) await refreshPods(page)
       notify(updated.pinned ? "Pin added" : "Pin removed")
     } catch (reason) {
       showError(reason)
@@ -698,6 +699,7 @@ export function usePodsWorkspace() {
     categories,
     projects,
     connections,
+    refreshConnections: refreshMeta,
     tunnel,
     metaLoading,
     health,
