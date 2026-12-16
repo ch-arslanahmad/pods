@@ -145,6 +145,10 @@ Use `pod pin <id>` and `pod unpin <id>` to persist a pin, and
 transport and local database fallback as other pod data commands. Pins that
 were previously stored only in a browser are not imported automatically.
 
+`pod get <id> --text` renders Markdown for human reading. Terminal hyperlinks
+are disabled and control characters are removed from rendered content. JSON
+output retains the original content unchanged.
+
 Pod data and project commands first probe `http://localhost:8000/api/ping` and
 use the REST API when it responds. If the server is unreachable, they use the
 local SQLite database and print

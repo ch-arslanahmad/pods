@@ -1,4 +1,5 @@
 import { Pin, Tag } from "lucide-react"
+import Markdown from "react-markdown"
 
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
@@ -81,9 +82,9 @@ export function PodCard({
             {pod.title}
           </h3>
           <span className="ds-mono text-xs text-text-muted">ID: {pod.id}</span>
-          <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
-            {pod.content}
-          </p>
+          <div className="line-clamp-2 text-xs leading-relaxed text-text-muted">
+            <Markdown skipHtml disallowedElements={["img", "a"]} unwrapDisallowed>{pod.content}</Markdown>
+          </div>
 
           {pod.tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-0.5">

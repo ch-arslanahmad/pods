@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react"
+import Markdown from "react-markdown"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -221,7 +222,7 @@ export function PodEditorPage({ workspace }: { workspace: PodsWorkspace }) {
                 className="min-h-[292px] border p-3.5 text-xs leading-relaxed whitespace-pre-wrap"
               >
                 {editContent.trim() ? (
-                  editContent
+                  <Markdown skipHtml disallowedElements={["img"]}>{editContent}</Markdown>
                 ) : (
                   <span className="text-text-muted">Empty content</span>
                 )}

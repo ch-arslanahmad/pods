@@ -1031,6 +1031,16 @@ def test_get_json_found(runner):
     assert payload["data"]["pod_name"] == "Alpha"
 
 
+def test_get_text_renders_markdown_without_terminal_links(runner):
+    pod_id = _seed_pod(content="**bold text** [unsafe](javascript:alert)")
+    result = invoke(runner, ["get", str(pod_id), "--text"])
+    assert "bold text" in result.stdout
+    assert "**bold text**" not in result.stdout
+    assert "\x1b]" not in result.stdout
+    result_json = invoke(runner, ["get", str(pod_id)])
+    assert json.loads(result_json.stdout)["data"]["content"] == "**bold text** [unsafe](javascript:alert)"
+
+
 def test_get_missing_returns_404_envelope(runner):
     result = runner.invoke(pod_cli.cli, ["get", "999"])
     assert result.exit_code == 148
