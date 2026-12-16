@@ -103,6 +103,7 @@ def main():
         assert not page.locator('a[href^="javascript:"]').count()
         page.keyboard.press("Tab")
         assert page.evaluate("document.activeElement !== document.body")
+        assert page.evaluate("parseFloat(getComputedStyle(document.activeElement).outlineWidth) > 0")
         page.goto("http://127.0.0.1:5178/ui/connections", wait_until="networkidle")
         page.get_by_role("button", name="Rotate", exact=True).click()
         page.get_by_label("Owner password").fill("test-password")
