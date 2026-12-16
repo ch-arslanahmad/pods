@@ -187,18 +187,26 @@ def test_tunnel_setup_does_not_start_tailscale(runner, monkeypatch):
 def test_tailscale_stop_only_targets_recorded_port(runner, monkeypatch):
     provider = tunnel.PROVIDERS["tailscale"]
     calls = []
-    monkeypatch.setattr(
-        tunnel, "_owned_state", lambda: {"tailscale": {"port": 8443}}
-    )
+    monkeypatch.setattr(tunnel, "_owned_state", lambda: {"tailscale": {"port": 8000}})
     monkeypatch.setattr(tunnel, "_forget_owned", lambda name: calls.append(("forget", name)))
-    monkeypatch.setattr(
-        tunnel.subprocess,
-        "run",
-        lambda args, **kwargs: calls.append(args)
-        or type("Result", (), {"returncode": 0, "stderr": ""})(),
-    )
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        if args[1:4] == ["serve", "status", "--json"]:
+            return type(
+                "Result",
+                (),
+                {
+                    "returncode": 0,
+                    "stdout": '{"Web":{"node.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8000"}}}}}',
+                    "stderr": "",
+                },
+            )()
+        return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(tunnel.subprocess, "run", fake_run)
     assert provider.stop() is True
-    assert calls[0] == [provider.binary, "funnel", "--https=8443", "off"]
+    assert [provider.binary, "funnel", "--https=443", "off"] in calls
     assert not any("reset" in str(arg) for arg in calls)
 
 
@@ -207,6 +215,25 @@ def test_tailscale_stop_does_nothing_without_ownership(runner, monkeypatch):
     monkeypatch.setattr(tunnel, "_owned_state", lambda: {})
     monkeypatch.setattr(
         tunnel.subprocess, "run", lambda *args, **kwargs: pytest.fail("unexpected command")
+    )
+    assert provider.stop() is False
+
+
+def test_tailscale_stop_refuses_when_backend_port_not_owned(runner, monkeypatch):
+    provider = tunnel.PROVIDERS["tailscale"]
+    monkeypatch.setattr(tunnel, "_owned_state", lambda: {"tailscale": {"port": 8000}})
+    monkeypatch.setattr(
+        tunnel.subprocess,
+        "run",
+        lambda args, **kwargs: type(
+            "Result",
+            (),
+            {
+                "returncode": 0,
+                "stdout": '{"Web":{"node.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:9000"}}}}}',
+                "stderr": "",
+            },
+        )(),
     )
     assert provider.stop() is False
 

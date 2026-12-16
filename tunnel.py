@@ -411,13 +411,48 @@ class TailscaleTunnel(TunnelProvider):
         click.secho("Tailscale is installed and logged in.", fg="green")
         click.echo("Tailscale is configured; start the tunnel with 'pod tunnel start tailscale'.")
 
+    def _owned_https_ports(self, backend_port: int) -> list[int]:
+        res = subprocess.run(
+            [self.binary, "serve", "status", "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0:
+            return []
+        try:
+            data = json.loads(res.stdout or "{}")
+        except json.JSONDecodeError:
+            return []
+        targets = {f"http://127.0.0.1:{backend_port}", f"http://localhost:{backend_port}"}
+        ports: list[int] = []
+        for hostport, web in (data.get("Web") or {}).items():
+            handlers = (web or {}).get("Handlers") or {}
+            proxies = {h.get("Proxy") for h in handlers.values() if isinstance(h, dict)}
+            if targets & proxies:
+                try:
+                    ports.append(int(str(hostport).rsplit(":", 1)[1]))
+                except (IndexError, ValueError):
+                    continue
+        return sorted(set(ports))
+
     def stop(self) -> bool:
         owned = _owned_state().get("tailscale")
         if not owned or not owned.get("port"):
             return False
-        port = int(owned["port"])
+        backend_port = int(owned["port"])
+        ports = self._owned_https_ports(backend_port)
+        if not ports:
+            return False
+        if len(ports) != 1:
+            click.secho(
+                "Refusing to stop Tailscale: multiple listeners match the Pods-owned backend port.",
+                fg="red",
+            )
+            return False
+        https_port = ports[0]
         res = subprocess.run(
-            [self.binary, "funnel", f"--https={port}", "off"],
+            [self.binary, "funnel", f"--https={https_port}", "off"],
             capture_output=True,
             text=True,
             check=False,
