@@ -69,13 +69,14 @@ def test_list_projectless_pods_with_pagination(client):
 def test_pin_persists_and_filters(client):
     first = make_pod(client)
     second = make_pod(client)
-    assert not first["pinned"]
+    assert first["pinned"] is False
     response = client.patch(f"/api/pods/{first['id']}", json={"pinned": True})
     assert response.status_code == 200
-    assert response.json()["data"]["pinned"]
+    assert response.json()["data"]["pinned"] is True
     result = client.get("/api/pods", params={"pinned": "true"}).json()["data"]
     assert result["totalElements"] == 1
     assert [pod["id"] for pod in result["items"]] == [first["id"]]
+    assert client.get("/api/pods", params={"query": "alpha", "pinned": "true"}).json()["data"]["totalElements"] == 1
     assert not client.get(f"/api/pods/{second['id']}").json()["data"]["pinned"]
     assert not client.patch(f"/api/pods/{first['id']}", json={"pinned": False}).json()["data"]["pinned"]
 

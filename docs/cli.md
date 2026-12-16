@@ -1,6 +1,6 @@
 # CLI Output Contract
 
-Data commands (`find`, `add`, `get`, `update`, and `delete`) default to JSON;
+Data commands (`find`, `add`, `get`, `update`, `delete`, `pin`, and `unpin`) default to JSON;
 use `--text` for human-readable output. Operational commands default to human
 output. `status`, `oauth status` (also `oauth list`), `tunnel list`, and
 `tunnel status` also accept `--json`.
