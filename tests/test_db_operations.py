@@ -127,6 +127,27 @@ def test_rename_project_updates_pods_atomically(pods_db):
     ]
 
 
+def test_rename_project_after_soft_delete_and_fts_optimize(pods_db):
+    active_id = db_operations.create_pod("active", "live content", "old-name", "cat-a")
+    deleted_id = db_operations.create_pod("deleted", "hidden content", "old-name", "cat-b")
+    db_operations.delete_pod(deleted_id)
+
+    conn = db_operations.db.get_connection()
+    conn.execute("INSERT INTO pods_fts(pods_fts) VALUES('optimize')")
+    conn.commit()
+
+    renamed = db_operations.rename_project("old-name", "new-name")
+
+    assert renamed == {"name": "new-name", "pod_count": 1}
+    assert db_operations.get_pod(active_id)["project"] == "new-name"
+    assert db_operations.get_pod(deleted_id) is None
+    assert db_operations.find_pods(query="live") == [db_operations.get_pod(active_id)]
+    assert db_operations.find_pods(query="hidden") == []
+    row = conn.execute("SELECT project, deleted_at FROM pods WHERE id = ?", (deleted_id,)).fetchone()
+    assert tuple(row) == ("new-name", row["deleted_at"])
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
 def test_rename_project_missing_and_conflict(pods_db):
     db_operations.create_project("existing")
     db_operations.create_project("target")
