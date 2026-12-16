@@ -239,6 +239,9 @@ def _prompt_optional(label: str, as_text: bool, transport, default: str | None =
 
 
 def _print_pod(pod: dict) -> None:
+    from rich.console import Console
+    from rich.markdown import Markdown
+
     click.echo(f"id: {pod['id']}")
     click.echo(f"name: {pod['pod_name']}")
     click.echo(f"category: {pod['category']}")
@@ -246,7 +249,9 @@ def _print_pod(pod: dict) -> None:
     click.echo(f"created_at: {pod.get('created_at') or ''}")
     click.echo(f"updated_at: {pod.get('updated_at') or ''}")
     click.echo("content:")
-    click.echo(pod.get("content") or "")
+    content = pod.get("content") or ""
+    content = "".join(c for c in content if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159))
+    Console(file=sys.stdout).print(Markdown(content, hyperlinks=False))
 
 
 @cli.command()
