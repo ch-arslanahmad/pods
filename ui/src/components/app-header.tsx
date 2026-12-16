@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { Github, Menu, Moon, Plus, Settings, Sun } from "lucide-react"
 
 import { NAV_ITEMS } from "@/lib/constants"
 import type { NavTab, Palette } from "@/lib/types"
@@ -277,13 +278,12 @@ function PodsInteractiveLogo({ iconState, onToggleIconState }: PodsInteractiveLo
 export function AppHeader({
   palette,
   activeTab,
-  health,
-  counts,
   onTogglePalette,
   onNavigate,
   onOpenNewPod,
 }: AppHeaderProps) {
   const [isBox, setIsBox] = useState(true)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   return (
     <header className={`header${isBox ? " is-box" : ""}`} id="header">
@@ -309,24 +309,11 @@ export function AppHeader({
         </div>
 
         <div className="header-right">
-          <div className="stats" aria-label="Workspace counts">
-            <span>{counts.pods} pods</span>
-            <span>{counts.categories} categories</span>
-            <span>{counts.connections} OAuth active</span>
-          </div>
-          <div className="server" title={`Server ${health}`}>
-            <i className="server-dot" />
-            <span>{health}</span>
-          </div>
           <button className="icon-button" type="button" aria-label="GitHub" title="GitHub">
-            <svg className="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3.5a8.5 8.5 0 0 0-2.69 16.56c.43.08.58-.19.58-.41v-1.6c-2.36.51-2.86-1.14-2.86-1.14-.39-1.01-.95-1.28-.95-1.28-.77-.53.06-.52.06-.52.85.06 1.3.87 1.3.87.75 1.29 1.97.92 2.45.7.08-.55.29-.92.54-1.13-1.88-.21-3.86-.94-3.86-4.18 0-.92.33-1.67.87-2.26-.09-.21-.38-1.07.08-2.23 0 0 .71-.23 2.34.86a8.1 8.1 0 0 1 4.26 0c1.63-1.09 2.34-.86 2.34-.86.46 1.16.17 2.02.08 2.23.54.59.87 1.34.87 2.26 0 3.25-1.98 3.97-3.87 4.18.3.26.57.77.57 1.56v2.31c0 .22.15.49.58.41A8.5 8.5 0 0 0 12 3.5Z" />
-            </svg>
+            <Github className="icon-svg" aria-hidden="true" />
           </button>
-          <button className="icon-button" type="button" aria-label="Settings" title="Settings">
-            <svg className="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m12 8.3.8-1.7 1.8.5.2 1.9 1.5 1.2 1.8-.5 1 1.6-1.3 1.4.2 1.9 1.5 1.1-.8 1.7-1.8-.5-1.5 1.2-.2 1.9-1.8.5-.8-1.7h-1.9l-.8 1.7-1.8-.5-.2-1.9-1.5-1.2-1.8.5-1-1.6 1.3-1.4-.2-1.9-1.5-1.1.8-1.7 1.8.5 1.5-1.2.2-1.9 1.8-.5.8 1.7H12Zm0 2.1a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2Z" />
-            </svg>
+          <button className="icon-button" type="button" aria-label="Settings" title="Settings unavailable" disabled>
+            <Settings className="icon-svg" aria-hidden="true" />
           </button>
           <button
             className="icon-button"
@@ -335,18 +322,20 @@ export function AppHeader({
             aria-label={palette === "nl" ? "Switch to Nordic Dark" : "Switch to Nordic Light"}
             title={palette === "nl" ? "Switch to Nordic Dark" : "Switch to Nordic Light"}
           >
-            <svg className="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20 15.2A8.5 8.5 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z" />
-            </svg>
+            {palette === "nl" ? <Moon className="icon-svg" aria-hidden="true" /> : <Sun className="icon-svg" aria-hidden="true" />}
           </button>
           <button className="primary-button" type="button" onClick={onOpenNewPod} title="New Pod">
-            <svg className="primary-button-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <Plus className="primary-button-svg" aria-hidden="true" />
             <span>New Pod</span>
+          </button>
+          <button className="icon-button mobile-menu" type="button" aria-label="Navigation menu" aria-expanded={menuOpen} aria-controls="mobile-navigation" onClick={() => setMenuOpen(!menuOpen)}>
+            <Menu className="icon-svg" aria-hidden="true" />
           </button>
         </div>
       </div>
+      {menuOpen && <nav id="mobile-navigation" className="mobile-navigation" aria-label="Mobile primary">
+        {NAV_ITEMS.map((item) => <button key={item.id} type="button" className={activeTab === item.id ? "active" : ""} onClick={() => { onNavigate(item.id); setMenuOpen(false) }}>{item.label}</button>)}
+      </nav>}
     </header>
   )
 }
