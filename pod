@@ -309,9 +309,10 @@ def migrate() -> None:
 @click.option("--offset", default=0, show_default=True, type=click.IntRange(0), help="Result offset.")
 @click.option("--sort-by", type=click.Choice(["created_at", "updated_at", "pod_name"]), default="created_at", show_default=True)
 @click.option("--sort-order", type=click.Choice(["asc", "desc"]), default="desc", show_default=True)
+@click.option("--pinned", is_flag=True, help="Show pinned pods only.")
 @click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
 @click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
-def find(query, category, project, created_after, created_before, limit, offset, sort_by, sort_order, as_text, as_json):
+def find(query, category, project, created_after, created_before, limit, offset, sort_by, sort_order, pinned, as_text, as_json):
     """Find pods by text and filters. Outputs a JSON envelope by default."""
     transport = cli_transport.CLITransport()
     try:
@@ -325,6 +326,7 @@ def find(query, category, project, created_after, created_before, limit, offset,
             offset=offset,
             sort_by=sort_by,
             sort_order=sort_order,
+            pinned=pinned,
         )
     except cli_transport.TransportError as e:
         _emit_error(e.status, e.message, as_text, transport)
@@ -342,6 +344,40 @@ def find(query, category, project, created_after, created_before, limit, offset,
         _print_source_line(transport)
         return
     _emit_result(200, pods, as_text=False, transport=transport)
+
+
+def _set_pin(pod_id, pinned, as_text):
+    transport = cli_transport.CLITransport()
+    try:
+        existing = transport.get_pod(pod_id)
+        if existing is None:
+            _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
+        status, pod = transport.update_pod(pod_id, pinned=pinned)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Update failed: {e}", as_text, transport)
+    if as_text:
+        click.echo(f"{'Pinned' if pinned else 'Unpinned'} pod {pod_id}.")
+        _print_source_line(transport)
+    else:
+        _emit_result(status, pod, as_text=False, transport=transport)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--text", "as_text", is_flag=True)
+def pin(pod_id, as_text):
+    """Pin a pod."""
+    _set_pin(pod_id, True, as_text)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--text", "as_text", is_flag=True)
+def unpin(pod_id, as_text):
+    """Unpin a pod."""
+    _set_pin(pod_id, False, as_text)
 
 
 @cli.command(

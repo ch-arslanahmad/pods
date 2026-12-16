@@ -717,6 +717,32 @@ def test_find_json_default(runner):
     assert len(payload["data"]) == 2
 
 
+def test_pin_unpin_and_list_pinned(runner):
+    pod_id = _seed_pod()
+    _seed_pod(name="Other")
+    assert json.loads(invoke(runner, ["pin", str(pod_id)]).stdout)["data"]["pinned"]
+    data = json.loads(invoke(runner, ["find", "--pinned"]).stdout)["data"]
+    assert [pod["id"] for pod in data] == [pod_id]
+    assert not json.loads(invoke(runner, ["unpin", str(pod_id)]).stdout)["data"]["pinned"]
+    assert json.loads(invoke(runner, ["find", "--pinned"]).stdout)["data"] == []
+
+
+def test_pin_via_rest(runner, client, monkeypatch):
+    pod_id = _seed_pod()
+    monkeypatch.setattr(cli_transport, "server_reachable", lambda *args: True)
+
+    def request(self, method, path, *, params=None, payload=None):
+        response = client.request(method, path, params=params, json=payload)
+        assert response.status_code == 200
+        return response.status_code, response.json()["data"]
+
+    monkeypatch.setattr(cli_transport.CLITransport, "_request", request)
+    result = json.loads(invoke(runner, ["pin", str(pod_id)]).stdout)
+    assert result["source"] == "rest"
+    assert result["data"]["pinned"]
+    assert db_ops.get_pod(pod_id)["pinned"] == 1
+
+
 def test_find_json_flag_still_accepted(runner):
     _seed_pod()
     result = invoke(runner, ["find", "--json"])

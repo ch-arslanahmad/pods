@@ -42,6 +42,7 @@ export interface ApiPod {
   content: string
   project: string | null
   category: string
+  pinned: boolean
   created_at: string
   updated_at: string
   deleted_at?: string | null
@@ -137,6 +138,7 @@ export const api = {
       content?: string
       category?: string
       project?: string | null
+      pinned?: boolean
     }
   ) =>
     request<ApiPod>(`/api/pods/${encodeURIComponent(id)}`, {

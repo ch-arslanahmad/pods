@@ -29,6 +29,7 @@ class PodUpdate(BaseModel):
     content: str | None = None
     category: str | None = None
     project: str | None = None
+    pinned: bool | None = None
 
 
 class ProjectRequest(BaseModel):
@@ -91,6 +92,7 @@ async def list_pods(
     category: str | None = None,
     project: str | None = None,
     projectless: bool = False,
+    pinned: bool = False,
     limit: int = 50,
     offset: int = 0,
     page: int | None = None,
@@ -110,6 +112,7 @@ async def list_pods(
         "category": category,
         "project": project,
         "projectless": projectless,
+        "pinned": pinned,
         "created_after": created_after,
         "created_before": created_before,
     }

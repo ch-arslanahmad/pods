@@ -82,24 +82,6 @@ export function usePodsWorkspace() {
   const [podPagination, setPodPagination] = useState<PageMeta | null>(null)
   const [activePodDetail, setActivePodDetail] = useState<Pod | null>(null)
 
-  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("ds.pinned") ?? "[]")
-      return new Set<string>(Array.isArray(saved) ? saved : [])
-    } catch {
-      return new Set<string>()
-    }
-  })
-  const pinnedIdsRef = useRef(pinnedIds)
-  useEffect(() => {
-    pinnedIdsRef.current = pinnedIds
-    try {
-      localStorage.setItem("ds.pinned", JSON.stringify([...pinnedIds]))
-    } catch {
-      // Ignore storage restrictions
-    }
-  }, [pinnedIds])
-
   const activePodId = useMemo(() => {
     const match = location.pathname.match(/^\/pods\/([^/]+)$/)
     return match ? decodeURIComponent(match[1]) : null
@@ -221,7 +203,7 @@ export function usePodsWorkspace() {
         sort_order: "desc",
       })
       setLibraryPods(
-        result.items.map((pod) => podFromApi(pod, pinnedIdsRef.current))
+        result.items.map((pod) => podFromApi(pod))
       )
     } catch (reason) {
       showError(reason)
@@ -285,7 +267,7 @@ export function usePodsWorkspace() {
           page: nextPage,
           size: PAGE_SIZE,
         })
-        setPods(result.items.map((pod) => podFromApi(pod, pinnedIdsRef.current)))
+        setPods(result.items.map((pod) => podFromApi(pod)))
         setPodPagination({
           page: result.page,
           size: result.size,
@@ -359,7 +341,7 @@ export function usePodsWorkspace() {
     api
       .getPod(activePodId)
       .then((raw) => {
-        if (!cancelled) setActivePodDetail(podFromApi(raw, pinnedIdsRef.current))
+        if (!cancelled) setActivePodDetail(podFromApi(raw))
       })
       .catch((reason) => {
         if (cancelled) return
@@ -436,8 +418,7 @@ export function usePodsWorkspace() {
           content: editContent,
           category: editCategory,
           project: editProject || null,
-        }),
-        pinnedIdsRef.current
+        })
       )
       setPods((prev) => prev.map((pod) => (pod.id === updated.id ? updated : pod)))
       setLibraryPods((prev) =>
@@ -489,19 +470,20 @@ export function usePodsWorkspace() {
 
   const cancelDeletePod = () => setPendingDelete(null)
 
-  const togglePin = (podId: string) => {
-    const next = new Set(pinnedIdsRef.current)
-    const pinning = !next.has(podId)
-    if (pinning) next.add(podId)
-    else next.delete(podId)
-    pinnedIdsRef.current = next
-    setPinnedIds(next)
-    const update = (pod: Pod) =>
-      pod.id === podId ? { ...pod, pinned: pinning } : pod
-    setPods((prev) => prev.map(update))
-    setLibraryPods((prev) => prev.map(update))
-    setActivePodDetail((prev) => (prev ? update(prev) : prev))
-    notify(pinning ? "Pin added" : "Pin removed")
+  const togglePin = async (podId: string) => {
+    const current = [...pods, ...libraryPods, ...(activePodDetail ? [activePodDetail] : [])]
+      .find((pod) => pod.id === podId)
+    if (!current) return
+    try {
+      const updated = podFromApi(await api.updatePod(podId, { pinned: !current.pinned }))
+      const update = (pod: Pod) => pod.id === podId ? updated : pod
+      setPods((prev) => prev.map(update))
+      setLibraryPods((prev) => prev.map(update))
+      setActivePodDetail((prev) => (prev ? update(prev) : prev))
+      notify(updated.pinned ? "Pin added" : "Pin removed")
+    } catch (reason) {
+      showError(reason)
+    }
   }
 
   const goToPage = (next: number) => {
@@ -543,7 +525,7 @@ export function usePodsWorkspace() {
       const updated = await Promise.all(
         selectedPodIds.map((id) =>
           api.updatePod(id, { project: targetProject }).then((pod) =>
-            podFromApi(pod, pinnedIdsRef.current)
+            podFromApi(pod)
           )
         )
       )

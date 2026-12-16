@@ -154,6 +154,7 @@ class CLITransport:
         offset: int = 0,
         sort_by: str = "created_at",
         sort_order: str = "desc",
+        pinned: bool = False,
     ) -> list[dict]:
         filters = {
             "query": query,
@@ -165,6 +166,7 @@ class CLITransport:
             "offset": offset,
             "sort_by": sort_by,
             "sort_order": sort_order,
+            "pinned": pinned,
         }
         params = {key: value for key, value in filters.items() if value is not None}
         _, result = self._call(
@@ -183,6 +185,7 @@ class CLITransport:
                     offset=offset,
                     sort_by=sort_by,
                     sort_order=sort_order,
+                    pinned=pinned,
                 ),
             ),
         )
@@ -237,6 +240,7 @@ class CLITransport:
                     content=fields.get("content"),
                     project=fields.get("project"),
                     category=fields.get("category"),
+                    pinned=fields.get("pinned"),
                 ),
             ),
             write=True,

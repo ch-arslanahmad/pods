@@ -66,6 +66,20 @@ def test_list_projectless_pods_with_pagination(client):
     assert [pod["id"] for pod in data["items"]] == [projectless["id"]]
 
 
+def test_pin_persists_and_filters(client):
+    first = make_pod(client)
+    second = make_pod(client)
+    assert not first["pinned"]
+    response = client.patch(f"/api/pods/{first['id']}", json={"pinned": True})
+    assert response.status_code == 200
+    assert response.json()["data"]["pinned"]
+    result = client.get("/api/pods", params={"pinned": "true"}).json()["data"]
+    assert result["totalElements"] == 1
+    assert [pod["id"] for pod in result["items"]] == [first["id"]]
+    assert not client.get(f"/api/pods/{second['id']}").json()["data"]["pinned"]
+    assert not client.patch(f"/api/pods/{first['id']}", json={"pinned": False}).json()["data"]["pinned"]
+
+
 # --- /api/pods (GET + POST) -------------------------------------------------
 
 

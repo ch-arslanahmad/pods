@@ -37,7 +37,7 @@ export function formatTimestamp(value: string | null | undefined): string {
   return date.toLocaleString()
 }
 
-export function podFromApi(raw: ApiPod, pinnedIds: Set<string>): Pod {
+export function podFromApi(raw: ApiPod): Pod {
   return {
     id: String(raw.id),
     title: raw.pod_name,
@@ -47,7 +47,7 @@ export function podFromApi(raw: ApiPod, pinnedIds: Set<string>): Pod {
     createdAt: raw.created_at ?? "",
     updatedAt: raw.updated_at ?? "",
     updatedLabel: formatRelativeDate(raw.updated_at),
-    pinned: pinnedIds.has(String(raw.id)),
+    pinned: Boolean(raw.pinned),
     tags: [],
   }
 }

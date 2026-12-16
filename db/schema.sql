@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS pods (
     content     TEXT NOT NULL DEFAULT '{}',   -- one JSON bag, not two
     project     TEXT,                          -- synchronized with projects; NULL = standalone
     category    TEXT NOT NULL DEFAULT 'general',
+    pinned      INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
     created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted_at  TEXT                           -- soft delete; never hard-delete rows
