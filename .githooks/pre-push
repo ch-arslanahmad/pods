@@ -17,4 +17,9 @@ done
 [ "$needs_push" = "1" ] || exit 0
 
 # Full suite is too slow for pre-commit.
-python3 -m pytest -q
+root=$(git rev-parse --show-toplevel)
+python=python3
+if [ -x "$root/.venv/bin/python3" ]; then
+  python="$root/.venv/bin/python3"
+fi
+"$python" -m pytest -q
