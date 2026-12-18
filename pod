@@ -178,7 +178,21 @@ _STATUS_EXIT = {200: 0, 201: 0, 400: 2, 404: 148, 409: 153, 422: 166, 500: 1}
 
 
 def _emit(payload: dict) -> None:
-    click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    try:
+        from rich.console import Console
+    except ModuleNotFoundError:
+        click.echo(text)
+        return
+
+    # Detect the actual stdout TTY: Rich's global Console may inspect a
+    # different stream in wrapper environments such as mise/symlink installs.
+    stdout = getattr(sys, "stdout", None)
+    if stdout is None or not stdout.isatty():
+        click.echo(text)
+        return
+
+    Console(file=stdout, force_terminal=True).print_json(text)
 
 
 def _emit_result(
@@ -239,9 +253,6 @@ def _prompt_optional(label: str, as_text: bool, transport, default: str | None =
 
 
 def _print_pod(pod: dict) -> None:
-    from rich.console import Console
-    from rich.markdown import Markdown
-
     click.echo(f"id: {pod['id']}")
     click.echo(f"name: {pod['pod_name']}")
     click.echo(f"category: {pod['category']}")
@@ -250,7 +261,16 @@ def _print_pod(pod: dict) -> None:
     click.echo(f"updated_at: {pod.get('updated_at') or ''}")
     click.echo("content:")
     content = pod.get("content") or ""
-    content = "".join(c for c in content if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159))
+    content = "".join(
+        c for c in content
+        if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159)
+    )
+    try:
+        from rich.console import Console
+        from rich.markdown import Markdown
+    except ModuleNotFoundError:
+        click.echo(content)
+        return
     Console(file=sys.stdout).print(Markdown(content, hyperlinks=False))
 
 
