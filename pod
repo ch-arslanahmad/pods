@@ -72,6 +72,10 @@ def _do_start(port=None, tui=False):
     if port is None:
         port = 8000
 
+    if port == 8000 and cli_transport.server_reachable():
+        click.secho("Server is already running on port 8000.", fg="yellow")
+        return
+
     click.secho(f"Starting HTTP server on port {port}...", fg="blue")
     proc = subprocess.Popen(
         [PYTHON, str(FILE_PATH), "--http", f"--port={port}"],
@@ -725,6 +729,8 @@ def _status_snapshot() -> dict:
             PID_FILE.unlink()
             pid = None
 
+    server_running = server_running or cli_transport.server_reachable()
+
     try:
         pod_count = db.count_pods()
         schema_ready = True
@@ -780,6 +786,8 @@ def status(as_json):
             server_running = True
         except ProcessLookupError:
             PID_FILE.unlink()
+
+    server_running = server_running or cli_transport.server_reachable()
 
     _section("PODS", "local dev stack")
 
