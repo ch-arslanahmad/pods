@@ -56,6 +56,12 @@ def test_ping(client):
     assert res.json() == {"success": True, "data": "pong"}
 
 
+def test_health(client):
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.json() == {"success": True, "data": "pong"}
+
+
 def test_list_projectless_pods_with_pagination(client):
     projectless = make_pod(client, project=None)
     make_pod(client, project="assigned")

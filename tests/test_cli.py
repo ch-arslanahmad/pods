@@ -240,8 +240,10 @@ def test_tailscale_stop_refuses_when_backend_port_not_owned(runner, monkeypatch)
 
 def test_provider_commands_are_strict_aliases(runner, monkeypatch):
     provider = tunnel.PROVIDERS["ngrok"]
+    tailscale = tunnel.PROVIDERS["tailscale"]
     calls = []
     monkeypatch.setattr(provider, "get_url", lambda: None)
+    monkeypatch.setattr(tailscale, "get_url", lambda: None)
     monkeypatch.setattr(provider, "stop", lambda: calls.append("stop"))
     result = invoke(runner, ["tunnel", "ngrok", "stop"])
     assert calls == []
