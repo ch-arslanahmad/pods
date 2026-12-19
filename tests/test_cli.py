@@ -372,10 +372,30 @@ def test_doctor(runner):
 def test_doctor_uses_status_style_rows(runner):
     result = invoke(runner, ["doctor"])
     assert "doctor" in result.stdout
-    for label in ("Symlink", "Venv", "Server"):
+    for label in ("Symlink", "Venv", "Server", "HTTP service"):
         assert label in result.stdout
     assert "✓" in result.stdout or "✗" in result.stdout
     assert "\x1b[" not in result.stdout  # ANSI stripped when piped
+
+
+def test_doctor_explains_optional_http_service_when_not_installed(runner, monkeypatch):
+    monkeypatch.setattr(pod_cli, "_installed_http_service", lambda: None)
+
+    result = invoke(runner, ["doctor"])
+
+    assert "HTTP service" in result.stdout
+    assert "not installed (optional)" in result.stdout
+    assert "optionally install the HTTP systemd service" in result.stdout
+
+
+def test_doctor_reports_installed_http_service_state(runner, monkeypatch):
+    monkeypatch.setattr(pod_cli, "_installed_http_service", lambda: "user")
+    monkeypatch.setattr(pod_cli, "_http_service_active", lambda scope: False)
+
+    result = invoke(runner, ["doctor"])
+
+    assert "installed (user), inactive" in result.stdout
+    assert "optionally install the HTTP systemd service" not in result.stdout
 
 
 def test_doctor_suggests_install_when_command_shortcut_is_missing(runner, monkeypatch):

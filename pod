@@ -102,7 +102,7 @@ def _do_stop():
 def _row(label: str, value: str, color: str | None = None) -> None:
     """One aligned row: dim label, colored value. ANSI auto-strips when piped."""
     styled = click.style(value, fg=color) if color else value
-    click.echo(f"  {click.style(f'{label:<10}', fg='bright_black')}{styled}")
+    click.echo(f"  {click.style(f'{label:<14}', fg='bright_black')}{styled}")
 
 
 def _section(title: str, subtitle: str | None = None) -> None:
@@ -121,6 +121,22 @@ def _cli_shortcut_link() -> Path | None:
 
 def _has_cli_shortcut() -> bool:
     return _cli_shortcut_link() is not None
+
+
+def _installed_http_service() -> str | None:
+    services = (
+        ("user", Path.home() / ".config" / "systemd" / "user" / "pods.service"),
+        ("system", Path("/etc/systemd/system/pods.service")),
+    )
+    return next((scope for scope, path in services if path.exists()), None)
+
+
+def _http_service_active(scope: str) -> bool:
+    command = ["systemctl", "--user", "is-active", "pods"]
+    if scope == "system":
+        command = ["systemctl", "is-active", "pods"]
+    result = subprocess.run(command, capture_output=True, text=True)
+    return result.stdout.strip() == "active"
 
 
 # Command tiers for --help: 15 verbs in one flat list reads as noise, so the
@@ -904,9 +920,24 @@ def doctor():
     if not FILE_PATH.exists():
         issues.append(f"Server not found: {FILE_PATH}")
 
+    service = _installed_http_service()
+    if service is None:
+        checks.append(("HTTP service", True, "not installed (optional)"))
+    else:
+        scope = service
+        state = "active" if _http_service_active(scope) else "inactive"
+        checks.append(("HTTP service", True, f"installed ({scope}), {state}"))
+
     _section("PODS", "doctor")
     for label, ok, detail in checks:
         _row(label, f"{'✓' if ok else '✗'} {detail}", "green" if ok else "red")
+
+    if service is None:
+        click.echo()
+        click.secho(
+            "Tip: run ./pod install to optionally install the HTTP systemd service.",
+            fg="bright_black",
+        )
 
     if issues:
         click.echo()
