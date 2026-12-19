@@ -4,8 +4,11 @@ After=network.target
 
 [Service]
 Type=simple
+SERVICE_USER_PLACEHOLDER
 WorkingDirectory=%h/pods
 ExecStart=VENV_PLACEHOLDER POD_PLACEHOLDER server start --tui
+TUNNEL_START_PLACEHOLDER
+TUNNEL_STOP_PLACEHOLDER
 Restart=on-failure
 RestartSec=5
 

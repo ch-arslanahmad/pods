@@ -89,9 +89,50 @@ def get_pod(pod_id: int) -> dict | None:
     row: Row = cursor.fetchone()
 
     if row:
-        return dict(row)
+        pod = dict(row)
+        pod["pinned"] = bool(pod["pinned"])
+        return pod
     else:
         return None
+
+
+def _pod_filter_sql(
+    query: str | None,
+    category: str | None,
+    project: str | None,
+    created_after: str | None,
+    created_before: str | None,
+    projectless: bool = False,
+    pinned: bool = False,
+) -> tuple[str, list]:
+    if query:
+        sql = (
+            " FROM pods p JOIN pods_fts fts ON p.id = fts.ROWID"
+            " WHERE pods_fts MATCH ? AND p.deleted_at IS NULL"
+        )
+        params: list = [query]
+    else:
+        sql = " FROM pods p WHERE p.deleted_at IS NULL"
+        params = []
+
+    if category:
+        sql += " AND p.category = ?"
+        params.append(category)
+    if project:
+        sql += " AND p.project = ?"
+        params.append(project)
+    if projectless:
+        sql += " AND p.project IS NULL"
+    if pinned:
+        sql += " AND p.pinned = 1"
+    if created_after:
+        sql += " AND date(p.created_at) >= date(?)"
+        params.append(created_after)
+    if created_before:
+        sql += " AND date(p.created_at) <= date(?)"
+        params.append(created_before)
+
+    return sql, params
 
 
 def find_pods(
@@ -102,58 +143,56 @@ def find_pods(
     offset: int = 0,
     created_after: str | None = None,
     created_before: str | None = None,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
+    projectless: bool = False,
+    pinned: bool = False,
 ) -> list[dict]:
+    sort_columns = {
+        "created_at": "created_at",
+        "updated_at": "updated_at",
+        "pod_name": "pod_name",
+    }
+    sort_column = sort_columns.get(sort_by, "created_at")
+    sort_direction = "ASC" if sort_order.lower() == "asc" else "DESC"
+
+    base, params = _pod_filter_sql(
+        query, category, project, created_after, created_before, projectless, pinned
+    )
+    cursor = db.get_connection().cursor()
+    cursor.execute(
+        f"SELECT p.*{base} ORDER BY p.{sort_column} {sort_direction}, p.id DESC LIMIT ? OFFSET ?",
+        [*params, limit, offset],
+    )
+    pods = [dict(row) for row in cursor.fetchall()]
+    for pod in pods:
+        pod["pinned"] = bool(pod["pinned"])
+    return pods
+
+
+def count_pods(
+    query: str | None = None,
+    category: str | None = None,
+    project: str | None = None,
+    created_after: str | None = None,
+    created_before: str | None = None,
+    projectless: bool = False,
+    pinned: bool = False,
+) -> int:
+    base, params = _pod_filter_sql(
+        query, category, project, created_after, created_before, projectless, pinned
+    )
+    cursor = db.get_connection().cursor()
+    cursor.execute(f"SELECT COUNT(*){base}", params)
+    return cursor.fetchone()[0]
+
+
+def count_non_project_pods() -> int:
+    """Count active pods without a project."""
     conn = db.get_connection()
-    cursor = conn.cursor()
-
-    if query:
-        search_sql = """SELECT p.* FROM pods p
-JOIN pods_fts fts ON p.id = fts.ROWID
-WHERE pods_fts MATCH ?
-AND p.deleted_at IS NULL"""
-        params: list = [query]
-
-        if project:
-            search_sql += " AND p.project = ?"
-            params.append(project)
-        if category:
-            search_sql += " AND p.category = ?"
-            params.append(category)
-        if created_after:
-            search_sql += " AND date(p.created_at) >= date(?)"
-            params.append(created_after)
-        if created_before:
-            search_sql += " AND date(p.created_at) <= date(?)"
-            params.append(created_before)
-
-        search_sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-
-        cursor.execute(search_sql, params)
-    else:
-        q = "SELECT * FROM pods WHERE deleted_at IS NULL"
-        params: list = []
-
-        if category:
-            q += " AND category = ?"
-            params.append(category)
-        if project:
-            q += " AND project = ?"
-            params.append(project)
-        if created_after:
-            q += " AND date(created_at) >= date(?)"
-            params.append(created_after)
-        if created_before:
-            q += " AND date(created_at) <= date(?)"
-            params.append(created_before)
-
-        q += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-
-        cursor.execute(q, params)
-
-    rows = cursor.fetchall()
-    return [dict(r) for r in rows]
+    return conn.execute(
+        "SELECT COUNT(*) FROM pods WHERE deleted_at IS NULL AND project IS NULL"
+    ).fetchone()[0]
 
 
 def update_pod(
@@ -162,11 +201,11 @@ def update_pod(
     content: str | None = None,
     project: str | None = None,
     category: str | None = None,
+    pinned: bool | None = None,
 ) -> dict | None:
 
-    if not any([pod_name, content, project, category]):
-        print(f"Nothing to update for pod_id {pod_id}")
-        return None  # nothing to update
+    if all(value is None for value in (pod_name, content, project, category, pinned)):
+        return None
 
     conn = db.get_connection()
     cursor = conn.cursor()
@@ -182,10 +221,13 @@ def update_pod(
         params.append(content)
     if project is not None:
         fields.append("project = ?")
-        params.append(project)
+        params.append(None if project == "" else project)
     if category is not None:
         fields.append("category = ?")
         params.append(category)
+    if pinned is not None:
+        fields.append("pinned = ?")
+        params.append(int(pinned))
 
     fields.append("updated_at = datetime('now', 'localtime')")
 
@@ -236,18 +278,104 @@ def list_categories() -> list[str]:
     return results
 
 
-def list_projects() -> list[str]:
-    conn = db.get_connection()
-    cursor = conn.cursor()
+def list_projects(
+    query: str | None = None, limit: int | None = None, offset: int = 0
+) -> list[str]:
+    return [
+        project["name"]
+        for project in list_projects_with_counts(query, limit, offset)
+    ]
 
-    cursor.execute(
-        "SELECT DISTINCT project FROM pods WHERE deleted_at IS NULL AND project IS NOT NULL ORDER BY project"
+
+def list_projects_with_counts(
+    query: str | None = None, limit: int | None = None, offset: int = 0
+) -> list[dict]:
+    statement = (
+        "SELECT projects.name, COUNT(pods.id) AS pod_count "
+        "FROM projects LEFT JOIN pods "
+        "ON pods.project = projects.name AND pods.deleted_at IS NULL"
     )
-    rows = cursor.fetchall()
+    params: list = []
+    if query:
+        statement += " WHERE LOWER(projects.name) LIKE LOWER(?)"
+        params.append(f"%{query}%")
+    statement += " GROUP BY projects.name ORDER BY projects.name"
+    if limit is not None:
+        statement += " LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
 
-    results = [r["project"] for r in rows]
+    cursor = db.get_connection().cursor()
+    cursor.execute(statement, params)
+    return [dict(row) for row in cursor.fetchall()]
 
-    return results
+
+def count_projects(query: str | None = None) -> int:
+    statement = "SELECT COUNT(*) FROM projects"
+    params: list = []
+    if query:
+        statement += " WHERE LOWER(name) LIKE LOWER(?)"
+        params.append(f"%{query}%")
+
+    cursor = db.get_connection().cursor()
+    cursor.execute(statement, params)
+    return cursor.fetchone()[0]
+
+
+def get_project(name: str) -> dict | None:
+    cursor = db.get_connection().cursor()
+    cursor.execute(
+        "SELECT projects.name, COUNT(pods.id) AS pod_count "
+        "FROM projects LEFT JOIN pods "
+        "ON pods.project = projects.name AND pods.deleted_at IS NULL "
+        "WHERE projects.name = ? GROUP BY projects.name",
+        (name,),
+    )
+    row = cursor.fetchone()
+    return dict(row) if row else None
+
+
+def create_project(name: str) -> dict:
+    if not name or not name.strip():
+        raise ValueError("Project name cannot be empty.")
+
+    conn = db.get_connection()
+    try:
+        conn.execute("INSERT INTO projects (name) VALUES (?)", (name,))
+        conn.commit()
+    except sql.Error:
+        conn.rollback()
+        raise
+    return get_project(name)
+
+
+def rename_project(old_name: str, new_name: str) -> dict | None:
+    if not new_name or not new_name.strip():
+        raise ValueError("Project name cannot be empty.")
+
+    conn = db.get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        exists = conn.execute(
+            "SELECT 1 FROM projects WHERE name = ?", (old_name,)
+        ).fetchone()
+        if exists is None:
+            conn.rollback()
+            return None
+        if old_name != new_name:
+            conn.execute(
+                "UPDATE projects SET name = ? WHERE name = ?",
+                (new_name, old_name),
+            )
+            conn.execute(
+                "UPDATE pods SET project = ?, "
+                "updated_at = datetime('now', 'localtime') WHERE project = ?",
+                (new_name, old_name),
+            )
+        conn.commit()
+    except sql.Error:
+        conn.rollback()
+        raise
+    return get_project(new_name)
 
 
 def seed_db() -> int:

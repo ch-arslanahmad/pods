@@ -153,3 +153,8 @@ pod tunnel ngrok stop
 # Stop all running tunnels
 pod tunnel stop
 ```
+
+`setup` only configures or checks a provider; it does not start an ingress
+tunnel. Provider-specific command forms are aliases for the top-level commands.
+Stopping is limited to tunnels recorded as started by Pods. An already-running
+provider tunnel not owned by Pods is left untouched and reported as such.

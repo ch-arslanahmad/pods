@@ -2,18 +2,31 @@
 
 # Click uses decorators to define commands, handles argument parsing,
 # type validation, and generates --help text automatically.
+#
+# Output contract — pod find/add/get/update/delete (see docs/cli.md):
+#   JSON is the default. --text opts into human-readable lines.
+#   Success: {"status": <http code>, "data": <payload>}      → exit 0
+#   Error:   {"status": <http code>, "error": <message>}     → exit mirrors the code
+#   Exit codes dodge the shell band (126/127/128+n) and clamp 500 to 1,
+#   because process exit codes are 0-255 and 500 does not fit.
 
+import json
 import os
+import pwd
 import signal
+import sqlite3
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 from sqlite3 import DatabaseError
 
 import click
 
+import cli_transport
 import db.db_operations as db
 import tunnel
+from auth import cli as auth_cli, storage
 
 __version__ = "0.0.7"
 
@@ -61,6 +74,10 @@ def _do_start(port=None, tui=False):
     if port is None:
         port = 8000
 
+    if port == 8000 and cli_transport.server_reachable():
+        click.secho("Server is already running on port 8000.", fg="yellow")
+        return
+
     click.secho(f"Starting HTTP server on port {port}...", fg="blue")
     proc = subprocess.Popen(
         [PYTHON, str(FILE_PATH), "--http", f"--port={port}"],
@@ -83,15 +100,272 @@ def _do_stop():
         click.echo("No server is running.")
 
 
-@click.group()
+def _row(label: str, value: str, color: str | None = None) -> None:
+    """One aligned row: dim label, colored value. ANSI auto-strips when piped."""
+    styled = click.style(value, fg=color) if color else value
+    label_width = max(14, len(label) + 2)
+    click.echo(f"  {click.style(f'{label:<{label_width}}', fg='bright_black')}{styled}")
+
+
+def _section(title: str, subtitle: str | None = None) -> None:
+    tail = click.style(f"  {subtitle}", fg="bright_black") if subtitle else ""
+    click.echo(f"\n  {click.style(title, bold=True)}{tail}")
+    click.echo(click.style("  " + "─" * 40, fg="bright_black"))
+
+
+def _cli_shortcut_link() -> Path | None:
+    target = (SCRIPT_DIR / "pod").resolve()
+    for link in (Path("/usr/local/bin/pod"), Path.home() / ".local" / "bin" / "pod"):
+        if link.is_symlink() and link.resolve() == target:
+            return link
+    return None
+
+
+def _has_cli_shortcut() -> bool:
+    return _cli_shortcut_link() is not None
+
+
+def _installed_http_service() -> str | None:
+    services = (
+        ("user", Path.home() / ".config" / "systemd" / "user" / "pods.service"),
+        ("system", Path("/etc/systemd/system/pods.service")),
+    )
+    return next((scope for scope, path in services if path.exists()), None)
+
+
+def _http_service_active(scope: str) -> bool:
+    command = ["systemctl", "--user", "is-active", "pods"]
+    if scope == "system":
+        command = ["systemctl", "is-active", "pods"]
+    result = subprocess.run(command, capture_output=True, text=True)
+    return result.stdout.strip() == "active"
+
+
+def _setup_tip_box(shortcut_missing: bool, service_missing: bool) -> str:
+    benefits = []
+    if shortcut_missing:
+        benefits.append("Run pod from any directory without typing ./pod or locating this repo.")
+    if service_missing:
+        benefits.append(
+            "Optional systemd service runs HTTP in the background; enable it to start at boot."
+        )
+        benefits.append(
+            "Optional tunnel enables remote access; when selected, systemd starts and stops it with HTTP. If enabled, web clients like ChatGPT, Claude, or Gemini can connect automatically."
+        )
+
+    content_width = 54
+    lines = ["Run:  ./pod install", ""]
+    for benefit in benefits:
+        lines.extend(textwrap.wrap(benefit, width=content_width))
+        lines.append("")
+    if lines[-1] == "":
+        lines.pop()
+
+    title = " TIP · Setup "
+    width = content_width + 6
+    box = [
+        click.style(
+            f"┌─{title}{'─' * (width - len(title) - 3)}┐",
+            fg="cyan",
+            bold=True,
+        )
+    ]
+    border = click.style("│", fg="cyan")
+    box.append(f"{border}{' ' * (width - 2)}{border}")
+    for line in lines:
+        if line.startswith("Run:"):
+            command = click.style("./pod install", fg="green", bold=True)
+            line = f"Run:  {command}"
+            padding = content_width - len("Run:  ./pod install")
+        else:
+            padding = content_width - len(line)
+        box.append(f"{border}  {line}{' ' * max(padding, 0)}  {border}")
+    box.append(f"{border}{' ' * (width - 2)}{border}")
+    box.append(click.style(f"└{'─' * (width - 2)}┘", fg="cyan", bold=True))
+    return "\n".join(box)
+
+
+def _show_setup_tip(shortcut_missing: bool, service_missing: bool) -> None:
+    if not shortcut_missing and not service_missing:
+        return
+    click.echo()
+    click.echo(_setup_tip_box(shortcut_missing, service_missing))
+
+
+# Command tiers for --help: 15 verbs in one flat list reads as noise, so the
+# help output names the layers instead of renaming or regrouping commands.
+_HELP_SECTIONS = [
+    ("Data", "add find get update delete projects"),
+    ("Database", "migrate backup restore"),
+    ("Remote access", "server tunnel oauth"),
+    ("Checks", "status doctor"),
+    ("Setup", "install uninstall completion"),
+]
+
+
+class _PodGroup(click.Group):
+    def format_help(self, ctx, formatter):
+        super().format_help(ctx, formatter)
+        shortcut_missing = not _has_cli_shortcut()
+        service_missing = _installed_http_service() is None
+        if shortcut_missing or service_missing:
+            formatter.write_paragraph()
+            formatter.write_text("\b\n" + _setup_tip_box(shortcut_missing, service_missing))
+
+    def format_commands(self, ctx, formatter):
+        listed = {name for _, names in _HELP_SECTIONS for name in names.split()}
+        # anything added later must not silently vanish from --help
+        extra = [
+            name
+            for name in self.list_commands(ctx)
+            if name not in listed and not (self.get_command(ctx, name) or click.Command("")).hidden
+        ]
+        sections = _HELP_SECTIONS + ([("Other", " ".join(extra))] if extra else [])
+        for title, names in sections:
+            rows = []
+            for name in names.split():
+                cmd = self.get_command(ctx, name)
+                if cmd is not None and not cmd.hidden:
+                    rows.append((name, cmd.get_short_help_str()))
+            if rows:
+                with formatter.section(click.style(title, bold=True)):
+                    formatter.write_dl(rows)
+
+
+class _AddCommand(click.Command):
+    def parse_args(self, ctx, args):
+        original_args = list(args)
+        try:
+            return super().parse_args(ctx, args)
+        except click.ClickException as error:
+            if "requires an argument." not in error.format_message():
+                raise
+            if "--text" in original_args:
+                click.echo(f"Error: {error.format_message()}", err=True)
+            else:
+                transport = cli_transport.CLITransport()
+                _emit(
+                    {
+                        "status": 400,
+                        "source": transport.source,
+                        "error": error.format_message(),
+                    }
+                )
+            raise click.exceptions.Exit(2) from error
+
+
+@click.group(cls=_PodGroup)
 @click.version_option(__version__, prog_name="pod")
 def cli():
     """A CLI tool for managing LLM memory server, PODs"""
     pass
 
 
-# Register tunnel commands
+# Register subcommand groups
 tunnel.register(cli)
+auth_cli.register(cli)
+
+
+# Exit code mirrors the equivalent HTTP response. 500 is clamped to 1:
+# process exit codes are 0-255. See docs/cli.md.
+_STATUS_EXIT = {200: 0, 201: 0, 400: 2, 404: 148, 409: 153, 422: 166, 500: 1}
+
+
+def _emit(payload: dict) -> None:
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    try:
+        from rich.console import Console
+    except ModuleNotFoundError:
+        click.echo(text)
+        return
+
+    # Detect the actual stdout TTY: Rich's global Console may inspect a
+    # different stream in wrapper environments such as mise/symlink installs.
+    stdout = getattr(sys, "stdout", None)
+    if stdout is None or not stdout.isatty():
+        click.echo(text)
+        return
+
+    Console(file=stdout, force_terminal=True).print_json(text)
+
+
+def _emit_result(
+    status: int, data, as_text: bool, transport: cli_transport.CLITransport
+) -> None:
+    """Success: RESTY envelope by default, silent with --text (caller prints)."""
+    if not as_text:
+        _emit({"status": status, "source": transport.source, "data": data})
+
+
+def _print_source_line(transport: cli_transport.CLITransport) -> None:
+    click.echo(click.style(transport.source_line(), fg="bright_black"))
+
+
+def _emit_error(
+    status: int,
+    message: str,
+    as_text: bool,
+    transport: cli_transport.CLITransport,
+) -> None:
+    """Errors are JSON too, so agents never have to parse prose."""
+    if as_text:
+        click.echo(f"Error: {message}", err=True)
+        _print_source_line(transport)
+    else:
+        _emit({"status": status, "source": transport.source, "error": message})
+    raise SystemExit(_STATUS_EXIT.get(status, 1))
+
+
+def _prompt_required(
+    label: str, as_text: bool, transport: cli_transport.CLITransport
+) -> str:
+    if not sys.stdin.isatty():
+        _emit_error(400, f"{label} is required. Pass it as a flag.", as_text, transport)
+    try:
+        value = click.prompt(label, type=str, default="", show_default=False, err=True).strip()
+    except click.Abort:
+        # EOF/Ctrl-C on a prompt: fail as JSON, never "Aborted!" prose
+        _emit_error(
+            400, f"{label} is required. Pass it as a flag.", as_text, transport
+        )
+    return _validate_required(label, value, as_text, transport)
+
+
+def _validate_required(label, value, as_text, transport):
+    if value is not None and not value.strip():
+        _emit_error(400, f"{label} is required. Pass it as a flag.", as_text, transport)
+    return value
+
+
+def _prompt_optional(label: str, as_text: bool, transport, default: str | None = None) -> str | None:
+    try:
+        value = click.prompt(label, default=default or "", show_default=bool(default), type=str, err=True)
+    except click.Abort:
+        _emit_error(400, f"{label} prompt cancelled.", as_text, transport)
+    value = value.strip()
+    return value or None
+
+
+def _print_pod(pod: dict) -> None:
+    click.echo(f"id: {pod['id']}")
+    click.echo(f"name: {pod['pod_name']}")
+    click.echo(f"category: {pod['category']}")
+    click.echo(f"project: {pod.get('project') or ''}")
+    click.echo(f"created_at: {pod.get('created_at') or ''}")
+    click.echo(f"updated_at: {pod.get('updated_at') or ''}")
+    click.echo("content:")
+    content = pod.get("content") or ""
+    content = "".join(
+        c for c in content
+        if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159)
+    )
+    try:
+        from rich.console import Console
+        from rich.markdown import Markdown
+    except ModuleNotFoundError:
+        click.echo(content)
+        return
+    Console(file=sys.stdout).print(Markdown(content, hyperlinks=False))
 
 
 @cli.command()
@@ -145,6 +419,359 @@ def migrate() -> None:
 
 
 @cli.command()
+@click.argument("query", required=False)
+@click.option("--category", help="Filter by category.")
+@click.option("--project", help="Filter by project.")
+@click.option("--created-after", help="Include pods created on/after YYYY-MM-DD.")
+@click.option("--created-before", help="Include pods created on/before YYYY-MM-DD.")
+@click.option("--limit", default=50, show_default=True, type=click.IntRange(1), help="Max results.")
+@click.option("--offset", default=0, show_default=True, type=click.IntRange(0), help="Result offset.")
+@click.option("--sort-by", type=click.Choice(["created_at", "updated_at", "pod_name"]), default="created_at", show_default=True)
+@click.option("--sort-order", type=click.Choice(["asc", "desc"]), default="desc", show_default=True)
+@click.option("--pinned", is_flag=True, help="Show pinned pods only.")
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def find(query, category, project, created_after, created_before, limit, offset, sort_by, sort_order, pinned, as_text, as_json):
+    """Find pods by text and filters. Outputs a JSON envelope by default."""
+    transport = cli_transport.CLITransport()
+    try:
+        pods = transport.find_pods(
+            query=query,
+            category=category,
+            project=project,
+            created_after=created_after,
+            created_before=created_before,
+            limit=limit,
+            offset=offset,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            pinned=pinned,
+        )
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Query failed: {e}", as_text, transport)
+
+    if as_text:
+        if not pods:
+            click.echo("No pods found.")
+            _print_source_line(transport)
+            return
+        for pod in pods:
+            project_value = pod.get("project") or "-"
+            click.echo(f"[{pod['id']}] {pod['pod_name']} ({pod['category']}, {project_value})")
+        _print_source_line(transport)
+        return
+    _emit_result(200, pods, as_text=False, transport=transport)
+
+
+def _set_pin(pod_id, pinned, as_text):
+    transport = cli_transport.CLITransport()
+    try:
+        existing = transport.get_pod(pod_id)
+        if existing is None:
+            _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
+        status, pod = transport.update_pod(pod_id, pinned=pinned)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Update failed: {e}", as_text, transport)
+    if as_text:
+        click.echo(f"{'Pinned' if pinned else 'Unpinned'} pod {pod_id}.")
+        _print_source_line(transport)
+    else:
+        _emit_result(status, pod, as_text=False, transport=transport)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--text", "as_text", is_flag=True)
+def pin(pod_id, as_text):
+    """Pin a pod."""
+    _set_pin(pod_id, True, as_text)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--text", "as_text", is_flag=True)
+def unpin(pod_id, as_text):
+    """Unpin a pod."""
+    _set_pin(pod_id, False, as_text)
+
+
+@cli.command(
+    cls=_AddCommand,
+    help="Create a pod. JSON output is the default; use --text for human output.",
+    epilog=(
+        "Required: name, category, and content. Missing required fields are "
+        "prompted for on an interactive terminal.\n\n"
+        "Optional: project.\n\n"
+        "Example:\n"
+        "  pod add --name 'Btrfs config' --category workspace "
+        "--content 'zstd level 3'"
+    ),
+)
+@click.option("--name", "pod_name", help="Required pod name/title.")
+@click.option("--category", help="Required category.")
+@click.option("--project", help="Optional project name.")
+@click.option("--content", help="Required pod content.")
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option(
+    "--json",
+    "as_json",
+    is_flag=True,
+    help="Deprecated: JSON is the default; use --text for human output.",
+)
+def add(pod_name, category, project, content, as_text, as_json):
+    """Create a pod (prompts for missing required fields)."""
+    transport = cli_transport.CLITransport()
+    for label, value in (("Name", pod_name), ("Category", category), ("Content", content)):
+        _validate_required(label, value, as_text, transport)
+    if pod_name is None:
+        pod_name = _prompt_required("Name", as_text, transport)
+    if category is None:
+        category = _prompt_required("Category", as_text, transport)
+    if content is None:
+        content = _prompt_required("Content", as_text, transport)
+    if project is None and sys.stdin.isatty():
+        project = _prompt_optional("Project (optional)", as_text, transport)
+    try:
+        status, pod = transport.create_pod(
+            pod_name=pod_name,
+            content=content,
+            project=project,
+            category=category,
+        )
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Create failed: {e}", as_text, transport)
+    if as_text:
+        click.echo(f"Created pod {pod['id']}.")
+        _print_source_line(transport)
+        return
+    _emit_result(status, pod, as_text=False, transport=transport)
+
+
+@cli.command("get")
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def get_pod_cmd(pod_id, as_text, as_json):
+    """Show one pod by ID."""
+    transport = cli_transport.CLITransport()
+    try:
+        pod = transport.get_pod(pod_id)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    if pod is None:
+        _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
+    if as_text:
+        _print_pod(pod)
+        _print_source_line(transport)
+        return
+    _emit_result(200, pod, as_text=False, transport=transport)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--name", "pod_name", help="New name/title.")
+@click.option("--category", help="New category.")
+@click.option("--project", help="New project.")
+@click.option("--content", help="New content.")
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def update(pod_id, pod_name, category, project, content, as_text, as_json):
+    """Update a pod by ID."""
+    transport = cli_transport.CLITransport()
+    try:
+        existing = transport.get_pod(pod_id)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    if existing is None:
+        _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
+
+    interactive = pod_name is None and category is None and project is None and content is None
+    if interactive:
+        if not sys.stdin.isatty():
+            _emit_error(
+                422,
+                "No fields to update. Pass --name/--category/--project/--content.",
+                as_text,
+                transport,
+            )
+        pod_name = _prompt_optional("Name", as_text, transport, existing["pod_name"])
+        category = _prompt_optional("Category", as_text, transport, existing["category"])
+        project = _prompt_optional("Project", as_text, transport, existing.get("project"))
+        content = _prompt_optional("Content", as_text, transport, existing.get("content"))
+        for label, value in (("Name", pod_name), ("Category", category), ("Content", content)):
+            _validate_required(label, value or "", as_text, transport)
+
+    for label, value in (("Name", pod_name), ("Category", category), ("Content", content)):
+        _validate_required(label, value, as_text, transport)
+
+    try:
+        status, updated = transport.update_pod(
+            pod_id,
+            pod_name=pod_name,
+            content=content,
+            project=project,
+            category=category,
+        )
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Update failed: {e}", as_text, transport)
+    if updated is None:
+        _emit_error(422, "No fields to update.", as_text, transport)
+    if interactive:
+        changes = [(key, existing.get(key), updated.get(key)) for key in
+                   ("pod_name", "category", "project", "content")
+                   if existing.get(key) != updated.get(key)]
+        if changes:
+            click.echo("Changed:", err=True)
+            for key, before, after in changes:
+                click.echo(f"  {key}: {before!r} -> {after!r}", err=True)
+        else:
+            click.echo("No fields changed.", err=True)
+    if as_text:
+        click.echo(f"Updated pod {pod_id}.")
+        _print_source_line(transport)
+        return
+    _emit_result(status, updated, as_text=False, transport=transport)
+
+
+@cli.command()
+@click.argument("pod_id", type=click.IntRange(1))
+@click.option("--yes", is_flag=True, help="Delete without confirmation.")
+@click.option("--text", "as_text", is_flag=True, help="Human-readable output (JSON is the default).")
+@click.option("--json", "as_json", is_flag=True, hidden=True, help="Deprecated: JSON is now the default. Use --text for human output.")
+def delete(pod_id, yes, as_text, as_json):
+    """Delete a pod by ID (soft delete)."""
+    transport = cli_transport.CLITransport()
+    try:
+        pod = transport.get_pod(pod_id)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    if pod is None:
+        _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
+    if not yes:
+        if not sys.stdin.isatty():
+            _emit_error(
+                400, "Confirmation required. Re-run with --yes.", as_text, transport
+            )
+        try:
+            confirmed = click.confirm(f"Delete pod {pod_id} '{pod['pod_name']}'?", default=False, err=True)
+        except click.Abort:
+            _emit_error(400, "Confirmation cancelled.", as_text, transport)
+        if not confirmed:
+            if as_text:
+                click.echo("Cancelled.")
+                _print_source_line(transport)
+                return
+            _emit_result(
+                200,
+                {"deleted": False, "id": pod_id},
+                as_text=False,
+                transport=transport,
+            )
+            return
+    try:
+        status, result = transport.delete_pod(pod_id)
+        deleted = result["deleted"]
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Delete failed: {e}", as_text, transport)
+    if not deleted:
+        _emit_error(404, f"Pod {pod_id} not found.", as_text, transport)
+    if as_text:
+        click.echo(f"Deleted pod {pod_id}.")
+        _print_source_line(transport)
+        return
+    _emit_result(
+        status,
+        {"deleted": True, "id": pod_id},
+        as_text=False,
+        transport=transport,
+    )
+
+
+@cli.group(invoke_without_command=True)
+@click.option("--text", "as_text", is_flag=True, help="Plain project/count list.")
+@click.pass_context
+def projects(ctx, as_text):
+    """List, create, or rename projects."""
+    if ctx.invoked_subcommand is not None:
+        return
+
+    transport = cli_transport.CLITransport()
+    try:
+        project_rows = transport.list_projects()
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, as_text, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Project query failed: {e}", as_text, transport)
+
+    if as_text:
+        for project in project_rows:
+            click.echo(f"{project['name']}\t{project['pod_count']}")
+    else:
+        _section("Projects")
+        if not project_rows:
+            click.echo("  No projects.")
+        else:
+            width = max(7, max(len(project["name"]) for project in project_rows))
+            header = click.style(f"{'Project':<{width}}", bold=True)
+            click.echo(f"  {header}  Pods")
+            for project in project_rows:
+                name = click.style(f"{project['name']:<{width}}", fg="cyan")
+                count = project["pod_count"]
+                pod_label = "pod" if count == 1 else "pods"
+                click.echo(f"  {name}  {count} {pod_label}")
+    _print_source_line(transport)
+
+
+@projects.command("create")
+@click.argument("name")
+def projects_create(name):
+    """Create an empty project."""
+    transport = cli_transport.CLITransport()
+    try:
+        status, project = transport.create_project(name)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, False, transport)
+    except sqlite3.IntegrityError:
+        _emit_error(409, "Project already exists", False, transport)
+    except ValueError as e:
+        _emit_error(400, str(e), False, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Project create failed: {e}", False, transport)
+    _emit_result(status, project, as_text=False, transport=transport)
+
+
+@projects.command("rename")
+@click.argument("old_name")
+@click.argument("new_name")
+def projects_rename(old_name, new_name):
+    """Rename a project and update its pod assignments."""
+    transport = cli_transport.CLITransport()
+    try:
+        status, project = transport.rename_project(old_name, new_name)
+    except cli_transport.TransportError as e:
+        _emit_error(e.status, e.message, False, transport)
+    except sqlite3.IntegrityError:
+        _emit_error(409, "Project already exists", False, transport)
+    except ValueError as e:
+        _emit_error(400, str(e), False, transport)
+    except DatabaseError as e:
+        _emit_error(500, f"Project rename failed: {e}", False, transport)
+    if project is None:
+        _emit_error(404, f"Project {old_name} not found.", False, transport)
+    _emit_result(status, project, as_text=False, transport=transport)
+
+
+@cli.command()
 def completion():
     """Show shell completion setup instructions."""
     shell = os.environ.get("SHELL", "")
@@ -163,10 +790,72 @@ def completion():
         )
 
 
+def _status_snapshot() -> dict:
+    result = subprocess.run(
+        "systemctl --user is-active pods 2>/dev/null",
+        shell=True,
+        capture_output=True,
+        text=True,
+    )
+    server_running = result.stdout.strip() == "active"
+    pid = None
+
+    if server_running:
+        result = subprocess.run(
+            "systemctl --user show pods --property=MainPID --value",
+            shell=True,
+            capture_output=True,
+            text=True,
+        )
+        pid = result.stdout.strip() or None
+        if pid == "0":
+            pid = None
+    elif PID_FILE.exists():
+        pid = PID_FILE.read_text().strip()
+        try:
+            os.kill(int(pid), 0)
+            server_running = True
+        except ProcessLookupError:
+            PID_FILE.unlink()
+            pid = None
+
+    server_running = server_running or cli_transport.server_reachable()
+
+    try:
+        pod_count = db.count_pods()
+        schema_ready = True
+    except DatabaseError:
+        pod_count = 0
+        schema_ready = False
+
+    try:
+        clients = storage.get_oauth_status()
+        oauth_schema_ready = True
+    except DatabaseError:
+        clients = []
+        oauth_schema_ready = False
+
+    return {
+        "server": {"running": server_running, "pid": pid},
+        "source": "rest" if cli_transport.server_reachable() else "local-db",
+        "pod_count": pod_count,
+        "project_count": db.count_projects() if schema_ready else 0,
+        "non_project_pod_count": db.count_non_project_pods() if schema_ready else 0,
+        "schema_ready": schema_ready,
+        "tunnel_url": tunnel.get_tunnel_url(),
+        "oauth_clients": clients,
+        "oauth_schema_ready": oauth_schema_ready,
+    }
+
+
 @cli.command()
-def status():
-    """Check the status of the pod."""
-    port = 8000
+@click.option("--json", "as_json", is_flag=True, help="Output status as JSON.")
+def status(as_json):
+    """Check the status of the pod: server, data, and remote access."""
+    if as_json:
+        _emit({"status": 200, "data": _status_snapshot()})
+        return
+
     server_running = False
 
     # check systemd service first
@@ -188,8 +877,11 @@ def status():
         except ProcessLookupError:
             PID_FILE.unlink()
 
+    server_running = server_running or cli_transport.server_reachable()
+
+    _section("PODS", "local dev stack")
+
     if server_running:
-        click.secho("Server:   running", fg="green")
         # show PID
         result = subprocess.run(
             "systemctl --user show pods --property=MainPID --value",
@@ -202,73 +894,124 @@ def status():
             if result.stdout.strip() and result.stdout.strip() != "0"
             else None
         )
-        if pid:
-            click.echo(f"PID:      {pid}")
-        click.echo(f"Port:     {port}")
-        click.echo(f"URL:      http://localhost:{port}")
+        detail = f" · PID {pid}" if pid else ""
+        _row("Server", f"● running{detail}", "green")
+        if cli_transport.server_reachable():
+            _row("URL", cli_transport.API_BASE_URL, "cyan")
     else:
-        click.secho("Server:   NOT running", fg="red")
+        _row("Server", "● not running", "red")
 
-    # check tunnel
+    if cli_transport.server_reachable():
+        _row("Source", "REST", "cyan")
+    else:
+        _row("Source", "local DB (fallback)", "yellow")
+
+    # pod count — a fresh/unmigrated DB has no pods table yet
+    try:
+        _row("Pods", str(db.count_pods()), "green")
+        _row("Projects", str(db.count_projects()), "green")
+        _row("Non-project pods", str(db.count_non_project_pods()), "green")
+    except DatabaseError:
+        _row("Pods", "0 (no schema yet — run 'pod migrate')", "yellow")
+
+    _section("Remote access")
     url = tunnel.get_tunnel_url()
     if url:
-        click.secho(f"\nTunnel:   {url}", fg="green")
-        if tunnel.has_oauth():
-            click.echo("OAuth:    enabled")
-        else:
-            click.echo("OAuth:    disabled (app handles auth)")
+        _row("Tunnel", url, "cyan")
+        # pods runs its own OAuth 2.1 authorization server (ADR 0002)
+        _row("OAuth", "pods-native (OAuth 2.1)", "yellow")
     else:
-        click.secho("\nTunnel:   NOT running", fg="red")
+        _row("Tunnel", "not running", "red")
+
+    _section("Connectors")
+    try:
+        clients = storage.get_oauth_status()
+    except DatabaseError:
+        _row("Clients", "no schema yet — run 'pod migrate'", "yellow")
+        clients = []
+    if clients:
+        width = max(len(c["client_name"]) for c in clients) + 2
+        for client in clients:
+            if client["connected"]:
+                value = f"connected · expires at {client['expires_at'][:10]}"
+                color = "green"
+            else:
+                value = "not connected"
+                color = "yellow"
+            click.echo(
+                f"  {click.style(f'{client['client_name']:<{width}}', fg='bright_black')}"
+                f"{click.style(value, fg=color)}"
+            )
+    elif clients == []:
+        _row("Clients", "none registered", "yellow")
+
+    _show_setup_tip(
+        not _has_cli_shortcut(),
+        _installed_http_service() is None,
+    )
 
 
 @cli.command()
 def doctor():
     """Check if pod is correctly installed."""
-    # check symlink
-    global_path = "/usr/local/bin/pod"
-    user_path = Path.home() / ".local" / "bin" / "pod"
+    checks: list[tuple[str, bool, str]] = []
+    issues: list[str] = []
 
-    issues = []
-
-    if Path(global_path).exists():
-        target = os.readlink(global_path)
-        if not Path(target).exists():
-            issues.append(f"Symlink broken: {global_path} -> {target}")
-        else:
-            click.secho(f"Global symlink OK: {global_path} -> {target}", fg="green")
-    elif user_path.exists():
-        target = os.readlink(str(user_path))
-        if not Path(target).exists():
-            issues.append(f"Symlink broken: {user_path} -> {target}")
-        else:
-            click.secho(f"User symlink OK: {user_path} -> {target}", fg="green")
+    link = _cli_shortcut_link()
+    if link is None:
+        issues.append(
+            "No command shortcut for this checkout. Run ./pod install to run pod from any directory."
+        )
+        checks.append(("Symlink", False, "not linked"))
     else:
-        issues.append("No symlink found. Run: pod server install")
+        target = os.readlink(link)
+        ok = Path(target).exists()
+        checks.append(("Symlink", ok, f"{link} -> {target}"))
+        if not ok:
+            issues.append(f"Symlink broken: {link} -> {target}")
 
-    # check venv
-    if VENV.exists():
-        click.secho(f"Venv OK: {VENV}", fg="green")
-    else:
+    checks.append(("Venv", VENV.exists(), str(VENV)))
+    if not VENV.exists():
         issues.append(f"Venv not found: {VENV}")
 
-    # check server.py
-    if FILE_PATH.exists():
-        click.secho(f"Server OK: {FILE_PATH}", fg="green")
-    else:
+    checks.append(("Server", FILE_PATH.exists(), str(FILE_PATH)))
+    if not FILE_PATH.exists():
         issues.append(f"Server not found: {FILE_PATH}")
 
+    service = _installed_http_service()
+    if service is None:
+        checks.append(("HTTP service", True, "not installed (optional)"))
+    else:
+        scope = service
+        state = "active" if _http_service_active(scope) else "inactive"
+        checks.append(("HTTP service", True, f"installed ({scope}), {state}"))
+
+    _section("PODS", "doctor")
+    for label, ok, detail in checks:
+        _row(label, f"{'✓' if ok else '✗'} {detail}", "green" if ok else "red")
+
+    _show_setup_tip(link is None, service is None)
+
     if issues:
-        click.secho("\nIssues found:", fg="red")
+        click.echo()
+        click.secho("Issues found:", fg="red")
         for issue in issues:
             click.echo(f"  - {issue}")
     else:
-        click.secho("\nAll checks passed!", fg="green")
+        click.echo()
+        click.secho("All checks passed!", fg="green")
 
 
-@cli.group()
-def server():
+@cli.group(invoke_without_command=True)
+@click.pass_context
+def server(ctx):
     """Server management (start (--local, --port), stop, restart)."""
-    pass
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+        _show_setup_tip(
+            not _has_cli_shortcut(),
+            _installed_http_service() is None,
+        )
 
 
 # ./pod server start
@@ -286,6 +1029,11 @@ def start(local, port, tui):
         os.execv(PYTHON, [PYTHON, str(FILE_PATH)])
     else:
         _do_start(port, tui)
+        if not tui:
+            _show_setup_tip(
+                not _has_cli_shortcut(),
+                _installed_http_service() is None,
+            )
 
 
 # ./pod server stop
@@ -328,100 +1076,338 @@ def restart(port):
     _do_start(port)
 
 
-# ./pod server install
-@server.command()
-def install():
-    """Install as systemd service and symlink pod command."""
-    # check if already installed
-    local_service = Path.home() / ".config" / "systemd" / "user" / "pods.service"
-    global_service = Path("/etc/systemd/system/pods.service")
-    local_symlink = Path.home() / ".local" / "bin" / "pod"
-    global_symlink = Path("/usr/local/bin/pod")
-
-    already_installed = (
-        local_service.exists()
-        or global_service.exists()
-        or local_symlink.exists()
-        or global_symlink.exists()
-    )
-    if already_installed:
-        click.secho("Already installed.", fg="yellow")
-        if not click.confirm("Reinstall?"):
-            return
-
-    scope = click.prompt("Install scope", type=click.Choice(["local", "global"]))
-
-    if scope == "local":
-        service_dir = "~/.config/systemd/user"
-        sudo = ""
-        systemctl = "systemctl --user"
-        bin_dir = str(Path.home() / ".local" / "bin")
+def _install_cli_shortcut(scope: str) -> None:
+    bin_dir = Path.home() / ".local" / "bin" if scope == "local" else Path("/usr/local/bin")
+    link = bin_dir / "pod"
+    target = SCRIPT_DIR / "pod"
+    if link.is_symlink() and link.resolve() == target.resolve():
+        click.secho(f"pod is already linked at {link}", fg="green")
     else:
-        service_dir = "/etc/systemd/system"
-        sudo = "sudo "
-        systemctl = "sudo systemctl"
-        bin_dir = "/usr/local/bin"
-
-    try:
-        # symlink pod command
-        subprocess.run(f"{sudo}mkdir -p {bin_dir}", shell=True, check=True)
+        if (link.exists() or link.is_symlink()) and not click.confirm(
+            f"Replace existing command at {link}?", default=False
+        ):
+            raise click.Abort()
+        prefix = [] if scope == "local" else ["sudo"]
+        subprocess.run([*prefix, "mkdir", "-p", str(bin_dir)], check=True)
         subprocess.run(
-            f"{sudo}ln -sf {SCRIPT_DIR / 'pod'} {bin_dir}/pod", shell=True, check=True
+            [*prefix, "ln", "-sf", str(target), str(link)],
+            check=True,
         )
-        click.secho(f"pod linked to {bin_dir}/pod", fg="green")
+        click.secho(f"pod linked to {link}", fg="green")
 
-        # install service (replace placeholders with actual paths)
-        subprocess.run(f"{sudo}mkdir -p {service_dir}", shell=True, check=True)
-        service_content = (SCRIPT_DIR / "pods.service").read_text()
-        service_content = service_content.replace("VENV_PLACEHOLDER", PYTHON)
-        service_content = service_content.replace("POD_PLACEHOLDER", f"{bin_dir}/pod")
-        service_content = service_content.replace(
-            "WorkingDirectory=%h/pods", f"WorkingDirectory={SCRIPT_DIR}"
+    shell = os.environ.get("SHELL", "")
+    if "zsh" in shell:
+        rc_file = Path.home() / ".zshrc"
+        completion_line = 'eval "$(_POD_COMPLETE=zsh_source pod)"'
+    elif "fish" in shell:
+        rc_file = Path.home() / ".config" / "fish" / "completions" / "pod.fish"
+        completion_line = "_POD_COMPLETE=fish_source pod > " + str(rc_file)
+    else:
+        rc_file = Path.home() / ".bashrc"
+        completion_line = 'eval "$(_POD_COMPLETE=bash_source pod)"'
+
+    if rc_file.exists() and completion_line in rc_file.read_text():
+        click.secho("Shell completion already configured.", fg="green")
+    else:
+        rc_file.parent.mkdir(parents=True, exist_ok=True)
+        with rc_file.open("a") as f:
+            f.write(f"\n# pods CLI completion\n{completion_line}\n")
+        click.secho(f"Shell completion added to {rc_file}", fg="green")
+
+
+def _configured_tunnel_providers() -> list[str]:
+    providers = []
+    ngrok = tunnel.PROVIDERS["ngrok"]
+    if ngrok.is_installed() and ngrok.get_token():
+        providers.append("ngrok")
+    tailscale = tunnel.PROVIDERS["tailscale"]
+    try:
+        tailscale_configured = tailscale.is_logged_in()
+    except OSError:
+        tailscale_configured = False
+    if tailscale_configured:
+        providers.append("tailscale")
+    return providers
+
+
+class _TunnelChoice(click.Choice):
+    """Tunnel choice that accepts n/no as aliases for none."""
+
+    def convert(self, value, param, ctx):
+        if isinstance(value, str) and value.strip().lower() in {"n", "no"}:
+            return "none"
+        return super().convert(value, param, ctx)
+
+
+def _configure_service_tunnel() -> str | None:
+    configured = _configured_tunnel_providers()
+    if not configured and click.confirm(
+        "Configure a tunnel for remote access now?", default=False
+    ):
+        provider = click.prompt(
+            "Tunnel provider",
+            type=click.Choice(["ngrok", "tailscale"]),
+            default="ngrok",
         )
-        if sudo:
-            subprocess.run(
-                f"echo {repr(service_content)} | sudo tee {service_dir}/pods.service > /dev/null",
-                shell=True,
-                check=True,
+        selected = tunnel.PROVIDERS[provider]
+        try:
+            installed = selected.is_installed()
+        except OSError:
+            installed = False
+        if not installed:
+            click.secho(
+                f"{provider} is not installed; skipping tunnel configuration.",
+                fg="yellow",
             )
         else:
-            service_file = Path(service_dir).expanduser() / "pods.service"
-            service_file.write_text(service_content)
-        subprocess.run(f"{systemctl} daemon-reload", shell=True, check=True)
+            selected.setup()
+        configured = _configured_tunnel_providers()
+    if not configured:
+        click.echo("No configured tunnel found; the service will run HTTP only.")
+        return None
 
-        # add shell completion
-        shell = os.environ.get("SHELL", "")
-        if "zsh" in shell:
-            rc_file = Path.home() / ".zshrc"
-            completion_line = 'eval "$(_POD_COMPLETE=zsh_source pod)"'
-        elif "fish" in shell:
-            rc_file = Path.home() / ".config" / "fish" / "completions" / "pod.fish"
-            completion_line = "_POD_COMPLETE=fish_source pod > " + str(rc_file)
-        else:
-            rc_file = Path.home() / ".bashrc"
-            completion_line = 'eval "$(_POD_COMPLETE=bash_source pod)"'
+    choices = [*configured, "none"]
+    provider = click.prompt(
+        "Tunnel to run with the service",
+        type=_TunnelChoice(choices, case_sensitive=False),
+        default="none",
+    )
+    if provider == "none":
+        return None
+    return provider
 
-        # only add if not already present
-        if rc_file.exists() and completion_line in rc_file.read_text():
-            click.secho("Shell completion already configured.", fg="green")
-        else:
-            with open(rc_file, "a") as f:
-                f.write(f"\n# pods CLI completion\n{completion_line}\n")
-            click.secho(f"Shell completion added to {rc_file}", fg="green")
-    except subprocess.CalledProcessError as e:
-        click.secho(f"Install failed: {e}", fg="red")
-        return
 
-    if click.confirm("Enable and start the service now?"):
-        subprocess.run(f"{systemctl} enable --now pods", shell=True, check=True)
+def _service_context(scope: str) -> tuple[Path, list[str], list[str]]:
+    if scope == "local":
+        return (
+            Path.home() / ".config" / "systemd" / "user" / "pods.service",
+            [],
+            ["systemctl", "--user"],
+        )
+    return Path("/etc/systemd/system/pods.service"), ["sudo"], ["sudo", "systemctl"]
+
+
+def _systemd_service_content(scope: str, tunnel_provider: str | None) -> str:
+    content = (SCRIPT_DIR / "pods.service").read_text()
+    content = content.replace("VENV_PLACEHOLDER", PYTHON)
+    pod_script = SCRIPT_DIR / "pod"
+    content = content.replace("POD_PLACEHOLDER", str(pod_script))
+    content = content.replace(
+        "WorkingDirectory=%h/pods", f"WorkingDirectory={SCRIPT_DIR}"
+    )
+    service_user = ""
+    if scope == "global":
+        username = os.environ.get("SUDO_USER") or pwd.getpwuid(os.getuid()).pw_name
+        service_user = f"User={username}"
+    start_tunnel = ""
+    stop_tunnel = ""
+    if tunnel_provider:
+        command = f"{PYTHON} {pod_script} tunnel"
+        start_tunnel = f"ExecStartPost=-{command} start {tunnel_provider}"
+        stop_tunnel = f"ExecStopPost=-{command} stop {tunnel_provider}"
+    return (
+        content.replace("SERVICE_USER_PLACEHOLDER", service_user)
+        .replace("TUNNEL_START_PLACEHOLDER", start_tunnel)
+        .replace("TUNNEL_STOP_PLACEHOLDER", stop_tunnel)
+    )
+
+
+def _install_systemd_service(scope: str, tunnel_provider: str | None) -> bool:
+    service_file, prefix, systemctl = _service_context(scope)
+    if service_file.exists() and not click.confirm(
+        "A Pods service already exists. Replace it?", default=False
+    ):
+        return False
+
+    content = _systemd_service_content(scope, tunnel_provider)
+    if prefix:
+        subprocess.run([*prefix, "mkdir", "-p", str(service_file.parent)], check=True)
+        subprocess.run(
+            [*prefix, "tee", str(service_file)],
+            input=content,
+            text=True,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+    else:
+        service_file.parent.mkdir(parents=True, exist_ok=True)
+        service_file.write_text(content)
+    subprocess.run([*systemctl, "daemon-reload"], check=True)
+    click.secho(f"HTTP service installed: {service_file}", fg="green")
+    return True
+
+
+def _enable_systemd_service(scope: str) -> None:
+    _, _, systemctl = _service_context(scope)
+    if click.confirm("Enable and start the service now?", default=False):
+        subprocess.run([*systemctl, "enable", "--now", "pods"], check=True)
         click.secho("Service enabled and started.", fg="green")
     else:
-        click.echo(f"Service installed. Run: {systemctl} enable --now pods")
+        click.echo(f"Service installed. Run: {' '.join(systemctl)} enable --now pods")
+
+
+def _prompt_install_scope() -> str:
+    click.echo("Choose where to install:")
+    click.echo("  local  — for this user (~/.local/bin and user systemd)")
+    click.echo("  global — system-wide (/usr/local/bin and system systemd; may require sudo)")
+    return click.prompt(
+        "Install scope",
+        type=click.Choice(["local", "global"]),
+        default="local",
+    )
+
+
+def _installed_installations() -> dict[str, dict[str, bool]]:
+    paths = {
+        "local": (
+            Path.home() / ".config" / "systemd" / "user" / "pods.service",
+            Path.home() / ".local" / "bin" / "pod",
+        ),
+        "global": (
+            Path("/etc/systemd/system/pods.service"),
+            Path("/usr/local/bin/pod"),
+        ),
+    }
+    installed = {}
+    for scope, (service_file, link) in paths.items():
+        service = service_file.exists()
+        cli_link = (
+            link.is_symlink()
+            and link.resolve() == (SCRIPT_DIR / "pod").resolve()
+        )
+        if service or cli_link:
+            installed[scope] = {"service": service, "cli": cli_link}
+    return installed
+
+
+def _remove_systemd_service(scope: str) -> None:
+    service_file, prefix, systemctl = _service_context(scope)
+    subprocess.run(
+        [*systemctl, "disable", "--now", "pods"],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if prefix:
+        subprocess.run(
+            [*prefix, "rm", "-f", str(service_file)],
+            check=True,
+        )
+    else:
+        service_file.unlink(missing_ok=True)
+    subprocess.run(
+        [*systemctl, "daemon-reload"],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    click.secho(f"HTTP service removed ({scope}).", fg="green")
+
+
+def _remove_cli_shortcut(scope: str) -> None:
+    link = (
+        Path.home() / ".local" / "bin" / "pod"
+        if scope == "local"
+        else Path("/usr/local/bin/pod")
+    )
+    if not link.is_symlink() or link.resolve() != (SCRIPT_DIR / "pod").resolve():
+        click.secho(f"Leaving unrelated command at {link} untouched.", fg="yellow")
+        return
+    if scope == "global":
+        subprocess.run(["sudo", "rm", "-f", str(link)], check=True)
+    else:
+        link.unlink(missing_ok=True)
+
+    shell = os.environ.get("SHELL", "")
+    if "zsh" in shell:
+        rc_file = Path.home() / ".zshrc"
+    elif "fish" in shell:
+        rc_file = Path.home() / ".config" / "fish" / "completions" / "pod.fish"
+    else:
+        rc_file = Path.home() / ".bashrc"
+    if rc_file.exists():
+        if "fish" in shell:
+            rc_file.unlink()
+        else:
+            lines = rc_file.read_text().splitlines()
+            filtered = [
+                line
+                for line in lines
+                if "# pods CLI completion" not in line and "_POD_COMPLETE" not in line
+            ]
+            rc_file.write_text("\n".join(filtered) + "\n")
+    click.secho(f"pod command removed ({scope}).", fg="green")
+
+
+@cli.command(name="install")
+def install_command():
+    """Install the pod command, with an optional HTTP service."""
+    scope = _prompt_install_scope()
+    try:
+        _install_cli_shortcut(scope)
+        click.secho(
+            "HTTP service benefit: runs in the background and can start at boot.",
+            fg="bright_black",
+        )
+        if not click.confirm(
+            "Install the HTTP server as a system service too?", default=False
+        ):
+            click.echo("CLI installed; HTTP service not installed.")
+            return
+        tunnel_provider = _configure_service_tunnel()
+        if _install_systemd_service(scope, tunnel_provider):
+            _enable_systemd_service(scope)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise click.ClickException(f"Install failed: {exc}") from exc
+
+
+@cli.command(name="uninstall")
+def uninstall_command():
+    """Remove the pod command and optionally its HTTP service."""
+    installations = _installed_installations()
+    if not installations:
+        click.secho("No pod installation found.", fg="yellow")
+        return
+    scope = next(iter(installations))
+    if len(installations) > 1:
+        scope = click.prompt(
+            "Installation scope to remove",
+            type=click.Choice(list(installations)),
+            default="local",
+        )
+
+    components = installations[scope]
+    if components["service"] and click.confirm(
+        "Remove the HTTP service?", default=False
+    ):
+        _remove_systemd_service(scope)
+    if components["cli"] and click.confirm(
+        "Remove the pod command shortcut?", default=False
+    ):
+        _remove_cli_shortcut(scope)
+
+
+# ./pod server install remains the service-specific installer.
+@server.command(name="install")
+def server_install():
+    """Install the HTTP server as a systemd service."""
+    scope = _prompt_install_scope()
+    click.secho(
+        "HTTP service benefit: runs in the background and can start at boot.",
+        fg="bright_black",
+    )
+    try:
+        _install_cli_shortcut(scope)
+        tunnel_provider = _configure_service_tunnel()
+        if _install_systemd_service(scope, tunnel_provider):
+            _enable_systemd_service(scope)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise click.ClickException(f"Install failed: {exc}") from exc
 
 
 # ./pod server uninstall
-@server.command()
-def uninstall():
+@server.command(name="uninstall")
+def server_uninstall():
     """Remove systemd service and pod symlink."""
     result = subprocess.run(
         'if [ -f ~/.config/systemd/user/pods.service ]; then echo "local"; elif [ -f /etc/systemd/system/pods.service ]; then echo "global"; fi',

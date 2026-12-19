@@ -1,7 +1,7 @@
 # ADR 0002: Embedded OAuth with Pre-Registered Clients, Non-Rotating Refresh Tokens, and Revocation
 
-**Status:** Accepted  
-**Date:** 2026-11-10  
+**Status:** Accepted
+**Date:** 2026-11-10
 
 ## Context
 
