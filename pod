@@ -150,7 +150,7 @@ def _setup_tip_box(shortcut_missing: bool, service_missing: bool) -> str:
             "Optional systemd service runs HTTP in the background; enable it to start at boot."
         )
         benefits.append(
-            "Optional tunnel enables remote access; when selected, systemd starts and stops it with HTTP."
+            "Optional tunnel enables remote access; when selected, systemd starts and stops it with HTTP. If enabled, web clients like ChatGPT, Claude, or Gemini can connect automatically."
         )
 
     content_width = 54
@@ -1157,19 +1157,15 @@ def _configure_service_tunnel() -> str | None:
         click.echo("No configured tunnel found; the service will run HTTP only.")
         return None
 
-    provider = configured[0]
-    if len(configured) > 1:
-        provider = click.prompt(
-            "Tunnel to run with the service",
-            type=click.Choice(configured),
-            default=configured[0],
-        )
-    if click.confirm(
-        f"Run the {provider} tunnel automatically with the HTTP service?",
-        default=False,
-    ):
-        return provider
-    return None
+    choices = [*configured, "none"]
+    provider = click.prompt(
+        "Tunnel to run with the service",
+        type=click.Choice(choices, case_sensitive=False),
+        default="none",
+    )
+    if provider == "none":
+        return None
+    return provider
 
 
 def _service_context(scope: str) -> tuple[Path, list[str], list[str]]:
@@ -1228,7 +1224,7 @@ def _install_systemd_service(scope: str, tunnel_provider: str | None) -> bool:
         service_file.parent.mkdir(parents=True, exist_ok=True)
         service_file.write_text(content)
     subprocess.run([*systemctl, "daemon-reload"], check=True)
-    click.secho("HTTP service installed.", fg="green")
+    click.secho(f"HTTP service installed: {service_file}", fg="green")
     return True
 
 
