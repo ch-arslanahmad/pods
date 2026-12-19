@@ -17,6 +17,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 from sqlite3 import DatabaseError
 
@@ -139,21 +140,53 @@ def _http_service_active(scope: str) -> bool:
     return result.stdout.strip() == "active"
 
 
+def _setup_tip_box(shortcut_missing: bool, service_missing: bool) -> str:
+    benefits = []
+    if shortcut_missing:
+        benefits.append("Run pod from any directory without typing ./pod or locating this repo.")
+    if service_missing:
+        benefits.append(
+            "Optional systemd service runs HTTP in the background; enable it to start at boot."
+        )
+        benefits.append("An optional tunnel can make the server reachable remotely.")
+
+    content_width = 54
+    lines = ["Run:  ./pod install", ""]
+    for benefit in benefits:
+        lines.extend(textwrap.wrap(benefit, width=content_width))
+        lines.append("")
+    if lines[-1] == "":
+        lines.pop()
+
+    title = " TIP · Setup "
+    width = content_width + 6
+    box = [
+        click.style(
+            f"┌─{title}{'─' * (width - len(title) - 3)}┐",
+            fg="cyan",
+            bold=True,
+        )
+    ]
+    border = click.style("│", fg="cyan")
+    box.append(f"{border}{' ' * (width - 2)}{border}")
+    for line in lines:
+        if line.startswith("Run:"):
+            command = click.style("./pod install", fg="green", bold=True)
+            line = f"Run:  {command}"
+            padding = content_width - len("Run:  ./pod install")
+        else:
+            padding = content_width - len(line)
+        box.append(f"{border}  {line}{' ' * max(padding, 0)}  {border}")
+    box.append(f"{border}{' ' * (width - 2)}{border}")
+    box.append(click.style(f"└{'─' * (width - 2)}┘", fg="cyan", bold=True))
+    return "\n".join(box)
+
+
 def _show_setup_tip(shortcut_missing: bool, service_missing: bool) -> None:
     if not shortcut_missing and not service_missing:
         return
-
     click.echo()
-    click.secho("TIP · Setup", fg="cyan", bold=True)
-    if shortcut_missing and service_missing:
-        message = "adds the pod command to PATH and offers optional HTTP service setup."
-    elif shortcut_missing:
-        message = "adds the pod command to PATH."
-    else:
-        message = "offers optional HTTP systemd service setup."
-    click.echo("  Run ", nl=False)
-    click.secho("./pod install", fg="green", bold=True, nl=False)
-    click.echo(f" — {message}")
+    click.echo(_setup_tip_box(shortcut_missing, service_missing))
 
 
 # Command tiers for --help: 15 verbs in one flat list reads as noise, so the
@@ -173,19 +206,8 @@ class _PodGroup(click.Group):
         shortcut_missing = not _has_cli_shortcut()
         service_missing = _installed_http_service() is None
         if shortcut_missing or service_missing:
-            if shortcut_missing and service_missing:
-                message = "adds pod to PATH and offers optional HTTP service setup."
-            elif shortcut_missing:
-                message = "adds pod to PATH."
-            else:
-                message = "offers optional HTTP systemd service setup."
             formatter.write_paragraph()
-            formatter.write_text(
-                click.style("TIP · Setup", fg="cyan", bold=True)
-                + "  Run "
-                + click.style("./pod install", fg="green", bold=True)
-                + f" — {message}"
-            )
+            formatter.write_text("\b\n" + _setup_tip_box(shortcut_missing, service_missing))
 
     def format_commands(self, ctx, formatter):
         listed = {name for _, names in _HELP_SECTIONS for name in names.split()}
@@ -1308,6 +1330,10 @@ def install_command():
     )
     try:
         _install_cli_shortcut(scope)
+        click.secho(
+            "HTTP service benefit: runs in the background and can start at boot.",
+            fg="bright_black",
+        )
         if not click.confirm(
             "Install the HTTP server as a system service too?", default=False
         ):
@@ -1354,6 +1380,10 @@ def server_install():
         "Install scope",
         type=click.Choice(["local", "global"]),
         default="local",
+    )
+    click.secho(
+        "HTTP service benefit: runs in the background and can start at boot.",
+        fg="bright_black",
     )
     try:
         _install_cli_shortcut(scope)

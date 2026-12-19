@@ -386,7 +386,9 @@ def test_doctor_explains_optional_http_service_when_not_installed(runner, monkey
     assert "HTTP service" in result.stdout
     assert "not installed (optional)" in result.stdout
     assert "TIP · Setup" in result.stdout
-    assert "offers optional HTTP service setup" in result.stdout
+    assert "Optional systemd service runs HTTP in the background" in result.stdout
+    assert "An optional tunnel can make the server" in result.stdout
+    assert "remotely." in result.stdout
 
 
 def test_doctor_reports_installed_http_service_state(runner, monkeypatch):
@@ -396,7 +398,7 @@ def test_doctor_reports_installed_http_service_state(runner, monkeypatch):
     result = invoke(runner, ["doctor"])
 
     assert "installed (user), inactive" in result.stdout
-    assert "offers optional HTTP service setup" not in result.stdout
+    assert "Optional systemd service runs HTTP in the background" not in result.stdout
 
 
 def test_doctor_suggests_install_when_command_shortcut_is_missing(runner, monkeypatch):
@@ -405,7 +407,7 @@ def test_doctor_suggests_install_when_command_shortcut_is_missing(runner, monkey
     result = invoke(runner, ["doctor"])
 
     assert "./pod install" in result.stdout
-    assert "run pod from any directory" in result.stdout
+    assert "Run pod from any directory" in result.stdout
 
 
 def test_server_stop_without_server(runner):
@@ -421,7 +423,7 @@ def test_server_start_suggests_install_when_called_without_shortcut(runner, monk
 
     assert "TIP · Setup" in result.stdout
     assert "./pod install" in result.stdout
-    assert "adds the pod command to PATH" in result.stdout
+    assert "Run pod from any directory" in result.stdout
 
 
 def test_install_can_install_cli_without_http_service(runner, monkeypatch):
@@ -582,6 +584,12 @@ def test_root_help_suggests_install_when_shortcut_is_missing(runner, monkeypatch
     assert "Usage:" in result.output
     assert "TIP · Setup" in result.output
     assert "./pod install" in result.output
+    box_lines = [
+        line for line in result.output.splitlines()
+        if line.startswith(("┌", "│", "└"))
+    ]
+    assert box_lines
+    assert len({len(line) for line in box_lines}) == 1
 
 
 def test_root_help_suggests_optional_service_without_path_advice(runner, monkeypatch):
@@ -591,8 +599,8 @@ def test_root_help_suggests_optional_service_without_path_advice(runner, monkeyp
     result = runner.invoke(pod_cli.cli, [])
 
     assert "TIP · Setup" in result.output
-    assert "optional HTTP systemd service setup" in result.output
-    assert "adds pod to PATH" not in result.output
+    assert "Optional systemd service runs HTTP" in result.output
+    assert "Run pod from any directory" not in result.output
 
 
 def test_server_help_suggests_install_when_shortcut_is_missing(runner, monkeypatch):
