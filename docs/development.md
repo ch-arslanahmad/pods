@@ -26,6 +26,9 @@ python3 server.py --http
 
 Starts the server on `http://0.0.0.0:8000` with SSE + REST API. Connect Claude
 Web at `http://localhost:8000/sse`.
+The FastAPI REST layer serves generated OpenAPI at
+`http://localhost:8000/api/openapi.json` and interactive docs at
+`http://localhost:8000/docs`.
 
 Options:
 
@@ -79,7 +82,7 @@ git config core.hooksPath .githooks
 | Hook         | When          | What it does                                                               |
 | ------------ | ------------- | -------------------------------------------------------------------------- |
 | `commit-msg` | Before commit | Enforces Conventional Commits                                              |
-| `pre-commit` | Before commit | Blocks secrets/runtime artifacts, parses staged Python, tests staged tests |
+| `pre-commit` | Before commit | Blocks secrets/runtime artifacts, parses staged Python, runs the full test suite |
 | `pre-push`   | Before push   | Runs the full test suite                                                   |
 | `post-merge` | After merge   | Reinstalls dependencies when `requirements.txt` changed                    |
 

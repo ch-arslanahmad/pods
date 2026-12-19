@@ -1,194 +1,278 @@
-import json
 import sqlite3
+from typing import Callable
 
-from starlette.applications import Starlette
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
-from starlette.routing import Mount, Route
 
 from auth import core, storage
 from auth.endpoints import app as auth_app
 from db import db_operations as db
 from server import mcp
-
-OPENAPI_SPEC = {
-    "openapi": "3.0.0",
-    "info": {"title": "Pods API", "version": "1.0.0", "description": "Personal semantic memory system. Stores and retrieves structured knowledge pods."},
-    "paths": {
-        "/api/ping": {
-            "get": {"summary": "Health check", "responses": {"200": {"description": "pong"}}},
-        },
-        "/api/pods": {
-            "get": {
-                "summary": "List or search pods",
-                "description": "List all pods, or filter by category/project. Use query for FTS5 full-text search on pod_name and content.",
-                "parameters": [
-                    {"name": "query", "in": "query", "schema": {"type": "string"}, "description": "FTS5 full-text search query"},
-                    {"name": "category", "in": "query", "schema": {"type": "string"}, "description": "Filter by exact category"},
-                    {"name": "project", "in": "query", "schema": {"type": "string"}, "description": "Filter by exact project"},
-                    {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 1000}},
-                    {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0}},
-                    {"name": "created_after", "in": "query", "schema": {"type": "string"}, "description": "Only pods created on/after this date (YYYY-MM-DD)"},
-                    {"name": "created_before", "in": "query", "schema": {"type": "string"}, "description": "Only pods created on/before this date (YYYY-MM-DD)"},
-                ],
-                "responses": {"200": {"description": "List of pods"}},
-            },
-            "post": {
-                "summary": "Create a new pod",
-                "description": "Create a knowledge pod with pod_name, content, and category. Optionally assign to a project.",
-                "requestBody": {
-                    "required": True,
-                    "content": {"application/json": {"schema": {
-                        "type": "object",
-                        "required": ["pod_name", "content", "category"],
-                        "properties": {
-                            "pod_name": {"type": "string"},
-                            "content": {"type": "string"},
-                            "category": {"type": "string"},
-                            "project": {"type": "string"},
-                        },
-                    }}},
-                },
-                "responses": {"201": {"description": "Created pod ID"}},
-            },
-        },
-        "/api/pods/{pod_id}": {
-            "get": {
-                "summary": "Get a pod by ID",
-                "parameters": [{"name": "pod_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                "responses": {"200": {"description": "Pod object"}, "404": {"description": "Not found"}},
-            },
-            "patch": {
-                "summary": "Update an existing pod",
-                "description": "Partial update — only provided fields are changed.",
-                "parameters": [{"name": "pod_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                "requestBody": {
-                    "content": {"application/json": {"schema": {
-                        "type": "object",
-                        "properties": {
-                            "pod_name": {"type": "string"},
-                            "content": {"type": "string"},
-                            "category": {"type": "string"},
-                            "project": {"type": "string"},
-                        },
-                    }}},
-                },
-                "responses": {"200": {"description": "Updated pod"}, "404": {"description": "Not found"}},
-            },
-            "delete": {
-                "summary": "Soft-delete a pod",
-                "description": "Mark a pod as deleted. It becomes invisible to all queries but is not permanently removed.",
-                "parameters": [{"name": "pod_id", "in": "path", "required": True, "schema": {"type": "integer"}}],
-                "responses": {"200": {"description": "Deleted confirmation"}, "404": {"description": "Not found"}},
-            },
-        },
-        "/api/categories": {
-            "get": {"summary": "List all distinct categories", "responses": {"200": {"description": "List of category strings"}}},
-        },
-        "/api/projects": {
-            "get": {"summary": "List all distinct projects", "responses": {"200": {"description": "List of project strings"}}},
-        },
-    },
-}
+from tunnel import control as tunnel_control
+from tunnel import status as tunnel_status
 
 
-async def _json(data, status=200):
+class PodCreate(BaseModel):
+    pod_name: str
+    content: str
+    category: str
+    project: str | None = None
+
+
+class PodUpdate(BaseModel):
+    pod_name: str | None = None
+    content: str | None = None
+    category: str | None = None
+    project: str | None = None
+    pinned: bool | None = None
+
+
+class ProjectRequest(BaseModel):
+    name: str
+
+
+class TunnelActionRequest(BaseModel):
+    provider: str
+
+
+router = APIRouter()
+
+
+def _json(data, status: int = 200) -> JSONResponse:
     return JSONResponse({"success": True, "data": data}, status_code=status)
 
 
-async def _error(msg, status=400):
+def _error(msg: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"success": False, "error": msg}, status_code=status)
 
 
-async def ping(_request):
-    return await _json("pong")
+def _page_params(params) -> tuple[int, int, int]:
+    """Return (page, size, offset). Legacy limit/offset stays supported."""
+    if "page" in params or "size" in params:
+        page = int(params.get("page", 1))
+        size = int(params.get("size", 50))
+        if page < 1 or not 1 <= size <= 1000:
+            raise ValueError("page must be >= 1 and size must be between 1 and 1000")
+        return page, size, (page - 1) * size
+
+    size = int(params.get("limit", 50))
+    offset = int(params.get("offset", 0))
+    if not 1 <= size <= 1000 or offset < 0:
+        raise ValueError("limit must be between 1 and 1000 and offset must be >= 0")
+    return offset // size + 1, size, offset
 
 
-async def list_pods(request):
-    params = request.query_params
+def _page_payload(items, page: int, size: int, total: int) -> dict:
+    total_pages = max(1, (total + size - 1) // size)
+    return {
+        "items": items,
+        "page": page,
+        "size": size,
+        "totalElements": total,
+        "totalPages": total_pages,
+        "first": page == 1,
+        "last": page >= total_pages,
+    }
+
+
+@router.get("/api/ping", summary="Health check")
+async def ping() -> JSONResponse:
+    return _json("pong")
+
+
+@router.get("/health", summary="Health check")
+async def health() -> JSONResponse:
+    return _json("pong")
+
+
+@router.get("/api/pods", summary="List or search pods")
+async def list_pods(
+    request: Request,
+    query: str | None = None,
+    category: str | None = None,
+    project: str | None = None,
+    projectless: bool = False,
+    pinned: bool = False,
+    limit: int = 50,
+    offset: int = 0,
+    page: int | None = None,
+    size: int | None = None,
+    created_after: str | None = None,
+    created_before: str | None = None,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
+) -> JSONResponse:
+    try:
+        page_number, page_size, page_offset = _page_params(request.query_params)
+    except ValueError as e:
+        return _error(str(e))
+
+    filters = {
+        "query": query,
+        "category": category,
+        "project": project,
+        "projectless": projectless,
+        "pinned": pinned,
+        "created_after": created_after,
+        "created_before": created_before,
+    }
     pods = db.find_pods(
-        query=params.get("query"),
-        category=params.get("category"),
-        project=params.get("project"),
-        limit=int(params.get("limit", 50)),
-        offset=int(params.get("offset", 0)),
-        created_after=params.get("created_after"),
-        created_before=params.get("created_before"),
+        **filters,
+        limit=page_size,
+        offset=page_offset,
+        sort_by=sort_by,
+        sort_order=sort_order,
     )
-    return await _json(pods)
+    total = db.count_pods(**filters)
+    return _json(_page_payload(pods, page_number, page_size, total))
 
 
-async def get_pod(request):
-    pod_id = int(request.path_params.get("pod_id", 0))
+@router.get("/api/pods/{pod_id}", summary="Get a pod by ID")
+async def get_pod(pod_id: int) -> JSONResponse:
     pod = db.get_pod(pod_id)
     if pod is None:
-        return await _error("Not found", 404)
-    return await _json(pod)
+        return _error("Not found", 404)
+    return _json(pod)
 
 
-async def create_pod(request):
+@router.post("/api/pods", status_code=201, summary="Create a new pod")
+async def create_pod(body: PodCreate) -> JSONResponse:
     try:
-        body = await request.json()
         pod_id = db.create_pod(
-            pod_name=body["pod_name"],
-            content=body["content"],
-            category=body["category"],
-            project=body.get("project"),
+            pod_name=body.pod_name,
+            content=body.content,
+            category=body.category,
+            project=body.project,
         )
-        return await _json(db.get_pod(pod_id), 201)
-    except KeyError as e:
-        return await _error(f"Missing required field: {e}")
-    except (json.JSONDecodeError, ValueError, sqlite3.Error) as e:
-        return await _error(str(e))
+        return _json(db.get_pod(pod_id), 201)
+    except (ValueError, sqlite3.Error) as e:
+        return _error(str(e))
 
 
-async def update_pod(request):
-    pod_id = int(request.path_params.get("pod_id", 0))
+@router.patch("/api/pods/{pod_id}", summary="Update an existing pod")
+async def update_pod(pod_id: int, body: PodUpdate) -> JSONResponse:
     try:
-        body = await request.json()
-        result = db.update_pod(
-            pod_id=pod_id,
-            pod_name=body.get("pod_name"),
-            content=body.get("content"),
-            project=body.get("project"),
-            category=body.get("category"),
-        )
+        fields = body.model_dump(exclude_unset=True)
+        if "project" in fields and fields["project"] is None:
+            fields["project"] = ""
+        result = db.update_pod(pod_id=pod_id, **fields)
         if result is None:
-            return await _error("Not found", 404)
-        return await _json(result)
-    except (json.JSONDecodeError, ValueError, sqlite3.Error) as e:
-        return await _error(str(e))
+            return _error("Not found", 404)
+        return _json(result)
+    except (ValueError, sqlite3.Error) as e:
+        return _error(str(e))
 
 
-async def delete_pod(request):
-    pod_id = int(request.path_params.get("pod_id", 0))
+@router.delete("/api/pods/{pod_id}", summary="Soft-delete a pod")
+async def delete_pod(pod_id: int) -> JSONResponse:
     deleted = db.delete_pod(pod_id)
     if not deleted:
-        return await _error("Not found", 404)
-    return await _json({"deleted": True})
+        return _error("Not found", 404)
+    return _json({"deleted": True})
 
 
-async def list_categories(_request):
-    return await _json(db.list_categories())
+@router.get("/api/categories", summary="List categories")
+async def list_categories() -> JSONResponse:
+    return _json(db.list_categories())
 
 
-async def list_projects(_request):
-    return await _json(db.list_projects())
+@router.get("/api/projects", summary="List projects and active pod counts")
+async def list_projects(
+    request: Request,
+    query: str | None = None,
+    page: int | None = None,
+    size: int | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> JSONResponse:
+    try:
+        page_number, page_size, page_offset = _page_params(request.query_params)
+    except ValueError as e:
+        return _error(str(e))
+
+    projects = db.list_projects_with_counts(
+        query=query, limit=page_size, offset=page_offset
+    )
+    payload = _page_payload(
+        [project["name"] for project in projects],
+        page_number,
+        page_size,
+        db.count_projects(query),
+    )
+    payload["counts"] = {
+        project["name"]: project["pod_count"] for project in projects
+    }
+    return _json(payload)
 
 
-async def openapi_spec(_request= None):
-    return JSONResponse(OPENAPI_SPEC)
+@router.post("/api/projects", status_code=201, summary="Create an empty project")
+async def create_project(body: ProjectRequest) -> JSONResponse:
+    try:
+        return _json(db.create_project(body.name), 201)
+    except ValueError as e:
+        return _error(str(e))
+    except sqlite3.IntegrityError:
+        return _error("Project already exists", 409)
+    except sqlite3.Error as e:
+        return _error(str(e), 500)
+
+
+@router.patch("/api/projects/{name}", summary="Rename a project")
+async def rename_project(name: str, body: ProjectRequest) -> JSONResponse:
+    try:
+        project = db.rename_project(name, body.name)
+    except ValueError as e:
+        return _error(str(e))
+    except sqlite3.IntegrityError:
+        return _error("Project already exists", 409)
+    except sqlite3.Error as e:
+        return _error(str(e), 500)
+    if project is None:
+        return _error("Not found", 404)
+    return _json(project)
+
+
+@router.get("/api/status", summary="API and database status")
+async def get_status() -> JSONResponse:
+    return _json(
+        {
+            "status": "ok",
+            "pod_count": db.count_pods(),
+            "project_count": db.count_projects(),
+        }
+    )
+
+
+@router.get("/api/oauth/status", summary="Read-only OAuth connection status")
+async def oauth_status() -> JSONResponse:
+    return _json(storage.get_oauth_status())
+
+
+@router.get("/api/tunnel", summary="Read-only tunnel status")
+async def get_tunnel_status() -> JSONResponse:
+    return _json(tunnel_status())
+
+
+@router.post("/api/tunnel/{action}", summary="Start, stop or restart a tunnel")
+async def post_tunnel_action(action: str, body: TunnelActionRequest) -> JSONResponse:
+    if action not in {"start", "stop", "restart"}:
+        return _error("Unknown tunnel action", 400)
+    if body.provider not in {"tailscale", "ngrok"}:
+        return _error("Unknown tunnel provider")
+    return _json(tunnel_control(action, body.provider))
 
 
 class OAuthProtectionMiddleware(BaseHTTPMiddleware):
     """Enforce OAuth 2.1 Bearer authentication on /mcp (RFC 9728 & RFC 6749)."""
 
-    async def dispatch(self, request, call_next) -> Response:
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
         if request.url.path == "/mcp":
             auth_header = request.headers.get("authorization")
             base_url = str(request.base_url).rstrip("/")
 
-            # Unauthenticated: challenge with 401 and resource metadata location
             if not auth_header or not auth_header.startswith("Bearer "):
                 return Response(
                     "Unauthorized",
@@ -212,27 +296,37 @@ class OAuthProtectionMiddleware(BaseHTTPMiddleware):
                     headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
                 )
 
-            request.state.client_id = stored.client_id # for provenance tracking of the client making the request (useful later on)
+            request.state.client_id = stored.client_id
 
         return await call_next(request)
 
 
-def create_app() -> Starlette:
-    routes = [
-        Route("/api/ping", ping, methods=["GET"]),
-        Route("/api/pods", list_pods, methods=["GET"]),
-        Route("/api/pods", create_pod, methods=["POST"]),
-        Route("/api/pods/{pod_id}", get_pod, methods=["GET"]),
-        Route("/api/pods/{pod_id}", update_pod, methods=["PATCH"]),
-        Route("/api/pods/{pod_id}", delete_pod, methods=["DELETE"]),
-        Route("/api/categories", list_categories, methods=["GET"]),
-        Route("/api/projects", list_projects, methods=["GET"]),
-        Route("/api/openapi.json", openapi_spec, methods=["GET"]),
-        Mount("/", app=auth_app),
-    ]
+def create_app() -> FastAPI:
+    mcp_app = mcp.streamable_http_app()
+    app = FastAPI(
+        title="Pods API",
+        version="1.0.0",
+        description="Personal semantic memory system. Stores and retrieves structured knowledge pods.",
+        openapi_url="/api/openapi.json",
+        lifespan=mcp_app.router.lifespan_context,
+    )
+    app.add_middleware(OAuthProtectionMiddleware)
+    app.router.routes.extend(mcp_app.routes)
+    app.include_router(router)
 
-    app: Starlette = mcp.streamable_http_app()
-    app.add_middleware(OAuthProtectionMiddleware) # adds requireenment of OAuth for /mcp
-    app.routes.extend(routes)
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        errors = exc.errors()
+        error = errors[0] if errors else {}
+        if error.get("type") == "json_invalid":
+            message = "Invalid JSON"
+        elif error.get("type") == "missing" and error.get("loc", [None])[0] == "body":
+            message = f"Missing required field: '{error['loc'][-1]}'"
+        else:
+            message = error.get("msg", "Invalid request")
+        return _error(message, 400)
 
+    app.mount("/", app=auth_app)
     return app

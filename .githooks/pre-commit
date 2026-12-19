@@ -1,9 +1,16 @@
 #!/usr/bin/env sh
-# Fast checks on staged files only. Full test suite runs in pre-push.
+# Fast checks on staged files, plus the full test suite. pre-push keeps the
+# suite as the last gate (it also catches commits made with --no-verify).
 
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
-blocked=$(printf '%s\n' "$staged" | grep -E '(^\.env($|\.)|(credential|secret)[^/]*\.(txt|json|ya?ml|pem)$|\.(db|db-wal|db-shm|pid|log)$)' || true)
+# Nothing staged (empty commit, or amend with only a message change): no code
+# to verify, so skip the suite instead of running it on an unchanged index.
+if [ -z "$staged" ]; then
+  exit 0
+fi
+
+blocked=$(printf '%s\n' "$staged" | grep -iE '(^\.env($|\.)|(credential|secret)[^/]*\.(txt|json|ya?ml|pem)$|\.(db|db-wal|db-shm|pid|log)$)' || true)
 if [ -n "$blocked" ]; then
   echo "Blocked: secrets or runtime artifacts staged:" >&2
   printf '%s\n' "$blocked" >&2
@@ -19,8 +26,13 @@ for path in sys.argv[1:]:
         ast.parse(f.read(), path)' || exit 1
 fi
 
-staged_tests=$(printf '%s\n' "$staged" | grep -E '(^|/)tests?/test_[^/]*\.py$' || true)
-if [ -n "$staged_tests" ]; then
-  git diff --cached --name-only -z --diff-filter=ACMR -- ':(glob)**/test_*.py' |
-    xargs -0 python3 -m pytest -q || exit 1
+# Full suite, always: the staged-only rule missed changes to pod (or any
+# non-test file) that break tests — those never ran until push.
+# Bare invocation (no path) so auth/tests/ is collected too, not just tests/.
+root=$(git rev-parse --show-toplevel)
+python=python3
+if [ -x "$root/.venv/bin/python3" ]; then
+  python="$root/.venv/bin/python3"
+fi
+( cd "$root" && "$python" -m pytest -q ) || exit 1
 fi

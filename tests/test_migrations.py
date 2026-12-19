@@ -1,5 +1,7 @@
 import pytest
 import sqlite3
+import shutil
+import importlib
 from pathlib import Path
 
 from db import migrate
@@ -16,6 +18,14 @@ def migration_count() -> int:
 
 
 class TestSchema:
+    def test_pin_migration_defaults_existing_pods_to_unpinned(self, conn):
+        conn.execute("CREATE TABLE pods (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO pods (id) VALUES (1)")
+        migration = importlib.import_module("db.migrations.007_pinned")
+        migration.upgrade(conn)
+        migration.upgrade(conn)
+        assert conn.execute("SELECT pinned FROM pods").fetchone()[0] == 0
+
     def test_creates_tables_and_triggers(self, conn):
         migrate.run(connection=conn)
         tables = {row["name"] for row in conn.execute(
@@ -34,6 +44,67 @@ class TestSchema:
     def test_idempotent(self, conn):
         migrate.run(connection=conn)
         assert count_applied(conn) == migration_count()
+
+    def test_projects_migration_backfills_existing_names(self, conn, tmp_path):
+        legacy_migrations = tmp_path / "legacy_migrations"
+        legacy_migrations.mkdir()
+        shutil.copy2(migrate.MIGRATIONS_DIR.parent / "schema.sql", tmp_path / "schema.sql")
+        for migration in migrate.MIGRATIONS_DIR.glob("*.py"):
+            if migration.stem != "006_projects":
+                shutil.copy2(migration, legacy_migrations / migration.name)
+
+        migrate.run(connection=conn, migrations_dir=legacy_migrations)
+        conn.execute("DROP TRIGGER IF EXISTS pods_project_insert")
+        conn.execute("DROP TRIGGER IF EXISTS pods_project_update")
+        conn.execute("DROP TABLE IF EXISTS projects")
+        conn.executemany(
+            "INSERT INTO pods (pod_name, content, project, category, deleted_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                ("active", "content", "legacy", "general", None),
+                ("duplicate", "content", "legacy", "general", None),
+                ("deleted", "content", "archived", "general", "2025-01-01"),
+                ("standalone", "content", None, "general", None),
+            ],
+        )
+        conn.commit()
+        pods_before_migration = [
+            tuple(row)
+            for row in conn.execute(
+                "SELECT id, pod_name, content, project, category, deleted_at "
+                "FROM pods ORDER BY id"
+            )
+        ]
+
+        project_migration = migrate.MIGRATIONS_DIR / "006_projects.py"
+        assert project_migration.is_file()
+        shutil.copy2(project_migration, legacy_migrations / project_migration.name)
+        migrate.run(connection=conn, migrations_dir=legacy_migrations)
+
+        assert [
+            row["name"]
+            for row in conn.execute("SELECT name FROM projects ORDER BY name")
+        ] == ["archived", "legacy"]
+        assert [
+            tuple(row)
+            for row in conn.execute(
+                "SELECT id, pod_name, content, project, category, deleted_at "
+                "FROM pods ORDER BY id"
+            )
+        ] == pods_before_migration
+
+        conn.execute(
+            "INSERT INTO pods (pod_name, content, project, category) "
+            "VALUES ('new', 'content', 'created-by-pod', 'general')"
+        )
+        conn.execute(
+            "UPDATE pods SET project = 'updated-by-pod' WHERE pod_name = 'active'"
+        )
+        conn.commit()
+        assert {
+            row["name"]
+            for row in conn.execute("SELECT name FROM projects")
+        } == {"archived", "created-by-pod", "legacy", "updated-by-pod"}
         migrate.run(connection=conn)
         assert count_applied(conn) == migration_count()
 
