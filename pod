@@ -148,7 +148,9 @@ def _setup_tip_box(shortcut_missing: bool, service_missing: bool) -> str:
         benefits.append(
             "Optional systemd service runs HTTP in the background; enable it to start at boot."
         )
-        benefits.append("An optional tunnel can make the server reachable remotely.")
+        benefits.append(
+            "Optional tunnel enables remote access; when selected, systemd starts and stops it with HTTP."
+        )
 
     content_width = 54
     lines = ["Run:  ./pod install", ""]

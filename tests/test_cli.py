@@ -387,8 +387,8 @@ def test_doctor_explains_optional_http_service_when_not_installed(runner, monkey
     assert "not installed (optional)" in result.stdout
     assert "TIP · Setup" in result.stdout
     assert "Optional systemd service runs HTTP in the background" in result.stdout
-    assert "An optional tunnel can make the server" in result.stdout
-    assert "remotely." in result.stdout
+    assert "Optional tunnel enables remote access" in result.stdout
+    assert "systemd starts and stops it with HTTP." in result.stdout
 
 
 def test_doctor_reports_installed_http_service_state(runner, monkeypatch):
