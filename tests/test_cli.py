@@ -553,6 +553,26 @@ def test_help_groups_commands_into_sections(runner):
     assert "\x1b[" not in result.output  # styled on a tty, plain when piped
 
 
+def test_root_help_suggests_install_when_shortcut_is_missing(runner, monkeypatch):
+    monkeypatch.setattr(pod_cli, "_has_cli_shortcut", lambda: False)
+
+    result = runner.invoke(pod_cli.cli, [])
+
+    assert "Usage:" in result.output
+    assert "Tip:" in result.stdout
+    assert "./pod install" in result.stdout
+
+
+def test_server_help_suggests_install_when_shortcut_is_missing(runner, monkeypatch):
+    monkeypatch.setattr(pod_cli, "_has_cli_shortcut", lambda: False)
+
+    result = runner.invoke(pod_cli.cli, ["server"])
+
+    assert "server [OPTIONS]" in result.output
+    assert "Tip:" in result.stdout
+    assert "./pod install" in result.stdout
+
+
 # --- OAuth CLI --------------------------------------------------------------
 
 
