@@ -83,6 +83,11 @@ async def ping() -> JSONResponse:
     return _json("pong")
 
 
+@router.get("/health", summary="Health check")
+async def health() -> JSONResponse:
+    return _json("pong")
+
+
 @router.get("/api/pods", summary="List or search pods")
 async def list_pods(
     request: Request,
