@@ -35,4 +35,3 @@ if [ -x "$root/.venv/bin/python3" ]; then
   python="$root/.venv/bin/python3"
 fi
 ( cd "$root" && "$python" -m pytest -q ) || exit 1
-fi
