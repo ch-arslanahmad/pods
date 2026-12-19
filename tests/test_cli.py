@@ -402,6 +402,7 @@ def test_install_can_install_cli_without_http_service(runner, monkeypatch):
 
 def test_install_can_configure_tunnel_for_http_service(runner, monkeypatch):
     calls = []
+    enabled = []
     monkeypatch.setattr(pod_cli, "_install_cli_shortcut", lambda scope: None)
     monkeypatch.setattr(
         pod_cli,
@@ -411,14 +412,53 @@ def test_install_can_configure_tunnel_for_http_service(runner, monkeypatch):
     monkeypatch.setattr(
         pod_cli,
         "_install_systemd_service",
-        lambda scope, tunnel_provider: calls.append((scope, tunnel_provider)),
+        lambda scope, tunnel_provider: (
+            calls.append((scope, tunnel_provider)) or True
+        ),
     )
-    monkeypatch.setattr(pod_cli, "_enable_systemd_service", lambda scope: None)
+    monkeypatch.setattr(
+        pod_cli, "_enable_systemd_service", lambda scope: enabled.append(scope)
+    )
 
     result = invoke(runner, ["install"], input="local\ny\ny\n")
 
     assert calls == [("local", "ngrok")]
-    assert "HTTP service installed" in result.output
+    assert enabled == ["local"]
+
+
+def test_service_unit_runs_and_stops_selected_tunnel():
+    unit = pod_cli._systemd_service_content(Path("/opt/pods/bin"), "ngrok")
+
+    assert "ExecStartPost=-" in unit
+    assert "tunnel start ngrok" in unit
+    assert "ExecStopPost=-" in unit
+    assert "tunnel stop ngrok" in unit
+
+
+def test_service_unit_does_not_start_tunnel_by_default():
+    unit = pod_cli._systemd_service_content(Path("/opt/pods/bin"), None)
+
+    assert "ExecStartPost=" not in unit
+    assert "ExecStopPost=" not in unit
+
+
+def test_uninstall_can_remove_http_service_and_cli_shortcut(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        pod_cli,
+        "_installed_installations",
+        lambda: {"local": {"service": True, "cli": True}},
+    )
+    monkeypatch.setattr(
+        pod_cli, "_remove_systemd_service", lambda scope: calls.append(("service", scope))
+    )
+    monkeypatch.setattr(
+        pod_cli, "_remove_cli_shortcut", lambda scope: calls.append(("cli", scope))
+    )
+
+    invoke(runner, ["uninstall"], input="y\ny\n")
+
+    assert calls == [("service", "local"), ("cli", "local")]
 
 
 def test_version(runner):
@@ -435,7 +475,7 @@ def test_help_groups_commands_into_sections(runner):
         "add", "find", "get", "update", "delete",
         "migrate", "backup", "restore",
         "server", "tunnel", "oauth",
-        "status", "doctor", "install", "completion",
+        "status", "doctor", "install", "uninstall", "completion",
     ):
         assert cmd in result.output
     assert "\x1b[" not in result.output  # styled on a tty, plain when piped
