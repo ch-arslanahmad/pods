@@ -114,6 +114,7 @@ def test_status(runner):
     assert "local DB (fallback)" in result.stdout
     assert "Remote access" in result.stdout
     assert "Tunnel" in result.stdout
+    assert re.search(r"Non-project pods\s+\d+", result.stdout)
 
 
 def test_status_reports_pod_count(runner):
@@ -441,6 +442,8 @@ def test_install_can_install_cli_without_http_service(runner, monkeypatch):
 
     assert calls == [("cli", "local")]
     assert "HTTP service not installed" in result.output
+    assert "local  — for this user" in result.output
+    assert "global — system-wide" in result.output
 
 
 def test_install_can_configure_tunnel_for_http_service(runner, monkeypatch):

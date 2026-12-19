@@ -103,7 +103,8 @@ def _do_stop():
 def _row(label: str, value: str, color: str | None = None) -> None:
     """One aligned row: dim label, colored value. ANSI auto-strips when piped."""
     styled = click.style(value, fg=color) if color else value
-    click.echo(f"  {click.style(f'{label:<14}', fg='bright_black')}{styled}")
+    label_width = max(14, len(label) + 2)
+    click.echo(f"  {click.style(f'{label:<{label_width}}', fg='bright_black')}{styled}")
 
 
 def _section(title: str, subtitle: str | None = None) -> None:
@@ -1240,6 +1241,17 @@ def _enable_systemd_service(scope: str) -> None:
         click.echo(f"Service installed. Run: {' '.join(systemctl)} enable --now pods")
 
 
+def _prompt_install_scope() -> str:
+    click.echo("Choose where to install:")
+    click.echo("  local  — for this user (~/.local/bin and user systemd)")
+    click.echo("  global — system-wide (/usr/local/bin and system systemd; may require sudo)")
+    return click.prompt(
+        "Install scope",
+        type=click.Choice(["local", "global"]),
+        default="local",
+    )
+
+
 def _installed_installations() -> dict[str, dict[str, bool]]:
     paths = {
         "local": (
@@ -1325,11 +1337,7 @@ def _remove_cli_shortcut(scope: str) -> None:
 @cli.command(name="install")
 def install_command():
     """Install the pod command, with an optional HTTP service."""
-    scope = click.prompt(
-        "Install scope",
-        type=click.Choice(["local", "global"]),
-        default="local",
-    )
+    scope = _prompt_install_scope()
     try:
         _install_cli_shortcut(scope)
         click.secho(
@@ -1378,11 +1386,7 @@ def uninstall_command():
 @server.command(name="install")
 def server_install():
     """Install the HTTP server as a systemd service."""
-    scope = click.prompt(
-        "Install scope",
-        type=click.Choice(["local", "global"]),
-        default="local",
-    )
+    scope = _prompt_install_scope()
     click.secho(
         "HTTP service benefit: runs in the background and can start at boot.",
         fg="bright_black",
