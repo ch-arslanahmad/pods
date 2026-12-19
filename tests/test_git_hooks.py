@@ -6,6 +6,11 @@ import pytest
 
 
 HOOK = Path(__file__).resolve().parent.parent / ".githooks" / "pre-push"
+PRE_COMMIT = HOOK.with_name("pre-commit")
+
+
+def test_pre_commit_is_valid_shell():
+    subprocess.run(["/bin/sh", "-n", str(PRE_COMMIT)], check=True)
 
 
 @pytest.mark.parametrize("venv_exists", [True, False])

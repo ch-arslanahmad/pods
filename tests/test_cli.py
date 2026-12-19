@@ -489,7 +489,7 @@ def test_install_can_configure_and_enable_ngrok_with_service(runner, monkeypatch
     )
     monkeypatch.setattr(pod_cli, "_enable_systemd_service", lambda scope: None)
 
-    invoke(runner, ["install"], input="local\ny\ny\nngrok\ny\ny\n")
+    invoke(runner, ["install"], input="local\ny\ny\nngrok\nngrok\ny\n")
 
     assert calls == ["setup-ngrok", ("local", "ngrok")]
 
@@ -510,9 +510,30 @@ def test_install_can_start_existing_tunnel_with_service(runner, monkeypatch):
     )
     monkeypatch.setattr(pod_cli, "_enable_systemd_service", lambda scope: None)
 
-    invoke(runner, ["install"], input="local\ny\ny\ny\n")
+    invoke(runner, ["install"], input="local\ny\nngrok\ny\n")
 
     assert calls == [("local", "ngrok")]
+
+
+def test_install_can_skip_existing_tunnel_with_no(runner, monkeypatch):
+    calls = []
+    ngrok = tunnel.PROVIDERS["ngrok"]
+    tailscale = tunnel.PROVIDERS["tailscale"]
+    monkeypatch.setattr(ngrok, "is_installed", lambda: True)
+    monkeypatch.setattr(ngrok, "get_token", lambda: "configured-token")
+    monkeypatch.setattr(ngrok, "setup", lambda: calls.append("unexpected setup"))
+    monkeypatch.setattr(tailscale, "is_logged_in", lambda: False)
+    monkeypatch.setattr(pod_cli, "_install_cli_shortcut", lambda scope: None)
+    monkeypatch.setattr(
+        pod_cli,
+        "_install_systemd_service",
+        lambda scope, provider: calls.append((scope, provider)) or True,
+    )
+    monkeypatch.setattr(pod_cli, "_enable_systemd_service", lambda scope: None)
+
+    invoke(runner, ["install"], input="local\ny\nN\ny\n")
+
+    assert calls == [("local", None)]
 
 
 def test_service_unit_runs_and_stops_selected_tunnel():
