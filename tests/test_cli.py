@@ -426,20 +426,72 @@ def test_install_can_configure_tunnel_for_http_service(runner, monkeypatch):
     assert enabled == ["local"]
 
 
+def test_install_can_configure_and_enable_ngrok_with_service(runner, monkeypatch):
+    calls = []
+    ngrok = tunnel.PROVIDERS["ngrok"]
+    tailscale = tunnel.PROVIDERS["tailscale"]
+    monkeypatch.setattr(ngrok, "is_installed", lambda: True)
+    tokens = iter([None, "configured-token"])
+    monkeypatch.setattr(ngrok, "get_token", lambda: next(tokens))
+    monkeypatch.setattr(ngrok, "setup", lambda: calls.append("setup-ngrok"))
+    monkeypatch.setattr(tailscale, "is_logged_in", lambda: False)
+    monkeypatch.setattr(pod_cli, "_install_cli_shortcut", lambda scope: None)
+    monkeypatch.setattr(
+        pod_cli,
+        "_install_systemd_service",
+        lambda scope, provider: calls.append((scope, provider)) or True,
+    )
+    monkeypatch.setattr(pod_cli, "_enable_systemd_service", lambda scope: None)
+
+    invoke(runner, ["install"], input="local\ny\ny\nngrok\ny\ny\n")
+
+    assert calls == ["setup-ngrok", ("local", "ngrok")]
+
+
+def test_install_can_start_existing_tunnel_with_service(runner, monkeypatch):
+    calls = []
+    ngrok = tunnel.PROVIDERS["ngrok"]
+    tailscale = tunnel.PROVIDERS["tailscale"]
+    monkeypatch.setattr(ngrok, "is_installed", lambda: True)
+    monkeypatch.setattr(ngrok, "get_token", lambda: "configured-token")
+    monkeypatch.setattr(ngrok, "setup", lambda: calls.append("unexpected setup"))
+    monkeypatch.setattr(tailscale, "is_logged_in", lambda: False)
+    monkeypatch.setattr(pod_cli, "_install_cli_shortcut", lambda scope: None)
+    monkeypatch.setattr(
+        pod_cli,
+        "_install_systemd_service",
+        lambda scope, provider: calls.append((scope, provider)) or True,
+    )
+    monkeypatch.setattr(pod_cli, "_enable_systemd_service", lambda scope: None)
+
+    invoke(runner, ["install"], input="local\ny\ny\ny\n")
+
+    assert calls == [("local", "ngrok")]
+
+
 def test_service_unit_runs_and_stops_selected_tunnel():
-    unit = pod_cli._systemd_service_content(Path("/opt/pods/bin"), "ngrok")
+    unit = pod_cli._systemd_service_content("local", "ngrok")
 
     assert "ExecStartPost=-" in unit
     assert "tunnel start ngrok" in unit
     assert "ExecStopPost=-" in unit
     assert "tunnel stop ngrok" in unit
+    assert str(pod_cli.SCRIPT_DIR / "pod") in unit
 
 
 def test_service_unit_does_not_start_tunnel_by_default():
-    unit = pod_cli._systemd_service_content(Path("/opt/pods/bin"), None)
+    unit = pod_cli._systemd_service_content("local", None)
 
     assert "ExecStartPost=" not in unit
     assert "ExecStopPost=" not in unit
+
+
+def test_global_service_runs_as_current_user(monkeypatch):
+    monkeypatch.setenv("SUDO_USER", "pods-user")
+
+    unit = pod_cli._systemd_service_content("global", None)
+
+    assert "User=pods-user" in unit
 
 
 def test_uninstall_can_remove_http_service_and_cli_shortcut(runner, monkeypatch):

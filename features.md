@@ -53,8 +53,9 @@ Unified CLI entry point. User never touches `server.py` directly.
 | `pods server stop` | stop HTTP server | done |
 | `pods server restart` | restart HTTP server | done |
 | `pods server logs` | tail systemd journal logs | done |
-| `pods server install` | install as systemd service + symlink | done |
-| `pods server uninstall` | remove systemd service + symlink | done |
+| `pod install` | install CLI shortcut; optionally install HTTP service and configure tunnel startup | done |
+| `pod uninstall` | interactively remove CLI shortcut and/or HTTP service | done |
+| `pods server install/uninstall` | compatibility commands for service management | done |
 | `pods status` | server status + tunnel URL | done |
 | `pods doctor` | check installation health | done |
 | `pods completion` | shell completion setup instructions | done |

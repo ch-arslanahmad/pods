@@ -12,6 +12,7 @@
 
 import json
 import os
+import pwd
 import signal
 import sqlite3
 import subprocess
@@ -117,7 +118,7 @@ _HELP_SECTIONS = [
     ("Database", "migrate backup restore"),
     ("Remote access", "server tunnel oauth"),
     ("Checks", "status doctor"),
-    ("Setup", "completion"),
+    ("Setup", "install uninstall completion"),
 ]
 
 
@@ -961,100 +962,322 @@ def restart(port):
     _do_start(port)
 
 
-# ./pod server install
-@server.command()
-def install():
-    """Install as systemd service and symlink pod command."""
-    # check if already installed
-    local_service = Path.home() / ".config" / "systemd" / "user" / "pods.service"
-    global_service = Path("/etc/systemd/system/pods.service")
-    local_symlink = Path.home() / ".local" / "bin" / "pod"
-    global_symlink = Path("/usr/local/bin/pod")
-
-    already_installed = (
-        local_service.exists()
-        or global_service.exists()
-        or local_symlink.exists()
-        or global_symlink.exists()
-    )
-    if already_installed:
-        click.secho("Already installed.", fg="yellow")
-        if not click.confirm("Reinstall?"):
-            return
-
-    scope = click.prompt("Install scope", type=click.Choice(["local", "global"]))
-
-    if scope == "local":
-        service_dir = "~/.config/systemd/user"
-        sudo = ""
-        systemctl = "systemctl --user"
-        bin_dir = str(Path.home() / ".local" / "bin")
+def _install_cli_shortcut(scope: str) -> None:
+    bin_dir = Path.home() / ".local" / "bin" if scope == "local" else Path("/usr/local/bin")
+    link = bin_dir / "pod"
+    target = SCRIPT_DIR / "pod"
+    if link.is_symlink() and link.resolve() == target.resolve():
+        click.secho(f"pod is already linked at {link}", fg="green")
     else:
-        service_dir = "/etc/systemd/system"
-        sudo = "sudo "
-        systemctl = "sudo systemctl"
-        bin_dir = "/usr/local/bin"
-
-    try:
-        # symlink pod command
-        subprocess.run(f"{sudo}mkdir -p {bin_dir}", shell=True, check=True)
+        if (link.exists() or link.is_symlink()) and not click.confirm(
+            f"Replace existing command at {link}?", default=False
+        ):
+            raise click.Abort()
+        prefix = [] if scope == "local" else ["sudo"]
+        subprocess.run([*prefix, "mkdir", "-p", str(bin_dir)], check=True)
         subprocess.run(
-            f"{sudo}ln -sf {SCRIPT_DIR / 'pod'} {bin_dir}/pod", shell=True, check=True
+            [*prefix, "ln", "-sf", str(target), str(link)],
+            check=True,
         )
-        click.secho(f"pod linked to {bin_dir}/pod", fg="green")
+        click.secho(f"pod linked to {link}", fg="green")
 
-        # install service (replace placeholders with actual paths)
-        subprocess.run(f"{sudo}mkdir -p {service_dir}", shell=True, check=True)
-        service_content = (SCRIPT_DIR / "pods.service").read_text()
-        service_content = service_content.replace("VENV_PLACEHOLDER", PYTHON)
-        service_content = service_content.replace("POD_PLACEHOLDER", f"{bin_dir}/pod")
-        service_content = service_content.replace(
-            "WorkingDirectory=%h/pods", f"WorkingDirectory={SCRIPT_DIR}"
+    shell = os.environ.get("SHELL", "")
+    if "zsh" in shell:
+        rc_file = Path.home() / ".zshrc"
+        completion_line = 'eval "$(_POD_COMPLETE=zsh_source pod)"'
+    elif "fish" in shell:
+        rc_file = Path.home() / ".config" / "fish" / "completions" / "pod.fish"
+        completion_line = "_POD_COMPLETE=fish_source pod > " + str(rc_file)
+    else:
+        rc_file = Path.home() / ".bashrc"
+        completion_line = 'eval "$(_POD_COMPLETE=bash_source pod)"'
+
+    if rc_file.exists() and completion_line in rc_file.read_text():
+        click.secho("Shell completion already configured.", fg="green")
+    else:
+        rc_file.parent.mkdir(parents=True, exist_ok=True)
+        with rc_file.open("a") as f:
+            f.write(f"\n# pods CLI completion\n{completion_line}\n")
+        click.secho(f"Shell completion added to {rc_file}", fg="green")
+
+
+def _configured_tunnel_providers() -> list[str]:
+    providers = []
+    ngrok = tunnel.PROVIDERS["ngrok"]
+    if ngrok.is_installed() and ngrok.get_token():
+        providers.append("ngrok")
+    tailscale = tunnel.PROVIDERS["tailscale"]
+    try:
+        tailscale_configured = tailscale.is_logged_in()
+    except OSError:
+        tailscale_configured = False
+    if tailscale_configured:
+        providers.append("tailscale")
+    return providers
+
+
+def _configure_service_tunnel() -> str | None:
+    configured = _configured_tunnel_providers()
+    if not configured and click.confirm(
+        "Configure a tunnel for remote access now?", default=False
+    ):
+        provider = click.prompt(
+            "Tunnel provider",
+            type=click.Choice(["ngrok", "tailscale"]),
+            default="ngrok",
         )
-        if sudo:
-            subprocess.run(
-                f"echo {repr(service_content)} | sudo tee {service_dir}/pods.service > /dev/null",
-                shell=True,
-                check=True,
+        selected = tunnel.PROVIDERS[provider]
+        try:
+            installed = selected.is_installed()
+        except OSError:
+            installed = False
+        if not installed:
+            click.secho(
+                f"{provider} is not installed; skipping tunnel configuration.",
+                fg="yellow",
             )
         else:
-            service_file = Path(service_dir).expanduser() / "pods.service"
-            service_file.write_text(service_content)
-        subprocess.run(f"{systemctl} daemon-reload", shell=True, check=True)
+            selected.setup()
+        configured = _configured_tunnel_providers()
+    if not configured:
+        click.echo("No configured tunnel found; the service will run HTTP only.")
+        return None
 
-        # add shell completion
-        shell = os.environ.get("SHELL", "")
-        if "zsh" in shell:
-            rc_file = Path.home() / ".zshrc"
-            completion_line = 'eval "$(_POD_COMPLETE=zsh_source pod)"'
-        elif "fish" in shell:
-            rc_file = Path.home() / ".config" / "fish" / "completions" / "pod.fish"
-            completion_line = "_POD_COMPLETE=fish_source pod > " + str(rc_file)
-        else:
-            rc_file = Path.home() / ".bashrc"
-            completion_line = 'eval "$(_POD_COMPLETE=bash_source pod)"'
+    provider = configured[0]
+    if len(configured) > 1:
+        provider = click.prompt(
+            "Tunnel to run with the service",
+            type=click.Choice(configured),
+            default=configured[0],
+        )
+    if click.confirm(
+        f"Run the {provider} tunnel automatically with the HTTP service?",
+        default=False,
+    ):
+        return provider
+    return None
 
-        # only add if not already present
-        if rc_file.exists() and completion_line in rc_file.read_text():
-            click.secho("Shell completion already configured.", fg="green")
-        else:
-            with open(rc_file, "a") as f:
-                f.write(f"\n# pods CLI completion\n{completion_line}\n")
-            click.secho(f"Shell completion added to {rc_file}", fg="green")
-    except subprocess.CalledProcessError as e:
-        click.secho(f"Install failed: {e}", fg="red")
-        return
 
-    if click.confirm("Enable and start the service now?"):
-        subprocess.run(f"{systemctl} enable --now pods", shell=True, check=True)
+def _service_context(scope: str) -> tuple[Path, list[str], list[str]]:
+    if scope == "local":
+        return (
+            Path.home() / ".config" / "systemd" / "user" / "pods.service",
+            [],
+            ["systemctl", "--user"],
+        )
+    return Path("/etc/systemd/system/pods.service"), ["sudo"], ["sudo", "systemctl"]
+
+
+def _systemd_service_content(scope: str, tunnel_provider: str | None) -> str:
+    content = (SCRIPT_DIR / "pods.service").read_text()
+    content = content.replace("VENV_PLACEHOLDER", PYTHON)
+    pod_script = SCRIPT_DIR / "pod"
+    content = content.replace("POD_PLACEHOLDER", str(pod_script))
+    content = content.replace(
+        "WorkingDirectory=%h/pods", f"WorkingDirectory={SCRIPT_DIR}"
+    )
+    service_user = ""
+    if scope == "global":
+        username = os.environ.get("SUDO_USER") or pwd.getpwuid(os.getuid()).pw_name
+        service_user = f"User={username}"
+    start_tunnel = ""
+    stop_tunnel = ""
+    if tunnel_provider:
+        command = f"{PYTHON} {pod_script} tunnel"
+        start_tunnel = f"ExecStartPost=-{command} start {tunnel_provider}"
+        stop_tunnel = f"ExecStopPost=-{command} stop {tunnel_provider}"
+    return (
+        content.replace("SERVICE_USER_PLACEHOLDER", service_user)
+        .replace("TUNNEL_START_PLACEHOLDER", start_tunnel)
+        .replace("TUNNEL_STOP_PLACEHOLDER", stop_tunnel)
+    )
+
+
+def _install_systemd_service(scope: str, tunnel_provider: str | None) -> bool:
+    service_file, prefix, systemctl = _service_context(scope)
+    if service_file.exists() and not click.confirm(
+        "A Pods service already exists. Replace it?", default=False
+    ):
+        return False
+
+    content = _systemd_service_content(scope, tunnel_provider)
+    if prefix:
+        subprocess.run([*prefix, "mkdir", "-p", str(service_file.parent)], check=True)
+        subprocess.run(
+            [*prefix, "tee", str(service_file)],
+            input=content,
+            text=True,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+    else:
+        service_file.parent.mkdir(parents=True, exist_ok=True)
+        service_file.write_text(content)
+    subprocess.run([*systemctl, "daemon-reload"], check=True)
+    click.secho("HTTP service installed.", fg="green")
+    return True
+
+
+def _enable_systemd_service(scope: str) -> None:
+    _, _, systemctl = _service_context(scope)
+    if click.confirm("Enable and start the service now?", default=False):
+        subprocess.run([*systemctl, "enable", "--now", "pods"], check=True)
         click.secho("Service enabled and started.", fg="green")
     else:
-        click.echo(f"Service installed. Run: {systemctl} enable --now pods")
+        click.echo(f"Service installed. Run: {' '.join(systemctl)} enable --now pods")
+
+
+def _installed_installations() -> dict[str, dict[str, bool]]:
+    paths = {
+        "local": (
+            Path.home() / ".config" / "systemd" / "user" / "pods.service",
+            Path.home() / ".local" / "bin" / "pod",
+        ),
+        "global": (
+            Path("/etc/systemd/system/pods.service"),
+            Path("/usr/local/bin/pod"),
+        ),
+    }
+    installed = {}
+    for scope, (service_file, link) in paths.items():
+        service = service_file.exists()
+        cli_link = (
+            link.is_symlink()
+            and link.resolve() == (SCRIPT_DIR / "pod").resolve()
+        )
+        if service or cli_link:
+            installed[scope] = {"service": service, "cli": cli_link}
+    return installed
+
+
+def _remove_systemd_service(scope: str) -> None:
+    service_file, prefix, systemctl = _service_context(scope)
+    subprocess.run(
+        [*systemctl, "disable", "--now", "pods"],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if prefix:
+        subprocess.run(
+            [*prefix, "rm", "-f", str(service_file)],
+            check=True,
+        )
+    else:
+        service_file.unlink(missing_ok=True)
+    subprocess.run(
+        [*systemctl, "daemon-reload"],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    click.secho(f"HTTP service removed ({scope}).", fg="green")
+
+
+def _remove_cli_shortcut(scope: str) -> None:
+    link = (
+        Path.home() / ".local" / "bin" / "pod"
+        if scope == "local"
+        else Path("/usr/local/bin/pod")
+    )
+    if not link.is_symlink() or link.resolve() != (SCRIPT_DIR / "pod").resolve():
+        click.secho(f"Leaving unrelated command at {link} untouched.", fg="yellow")
+        return
+    if scope == "global":
+        subprocess.run(["sudo", "rm", "-f", str(link)], check=True)
+    else:
+        link.unlink(missing_ok=True)
+
+    shell = os.environ.get("SHELL", "")
+    if "zsh" in shell:
+        rc_file = Path.home() / ".zshrc"
+    elif "fish" in shell:
+        rc_file = Path.home() / ".config" / "fish" / "completions" / "pod.fish"
+    else:
+        rc_file = Path.home() / ".bashrc"
+    if rc_file.exists():
+        if "fish" in shell:
+            rc_file.unlink()
+        else:
+            lines = rc_file.read_text().splitlines()
+            filtered = [
+                line
+                for line in lines
+                if "# pods CLI completion" not in line and "_POD_COMPLETE" not in line
+            ]
+            rc_file.write_text("\n".join(filtered) + "\n")
+    click.secho(f"pod command removed ({scope}).", fg="green")
+
+
+@cli.command(name="install")
+def install_command():
+    """Install the pod command, with an optional HTTP service."""
+    scope = click.prompt(
+        "Install scope",
+        type=click.Choice(["local", "global"]),
+        default="local",
+    )
+    try:
+        _install_cli_shortcut(scope)
+        if not click.confirm(
+            "Install the HTTP server as a system service too?", default=False
+        ):
+            click.echo("CLI installed; HTTP service not installed.")
+            return
+        tunnel_provider = _configure_service_tunnel()
+        if _install_systemd_service(scope, tunnel_provider):
+            _enable_systemd_service(scope)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise click.ClickException(f"Install failed: {exc}") from exc
+
+
+@cli.command(name="uninstall")
+def uninstall_command():
+    """Remove the pod command and optionally its HTTP service."""
+    installations = _installed_installations()
+    if not installations:
+        click.secho("No pod installation found.", fg="yellow")
+        return
+    scope = next(iter(installations))
+    if len(installations) > 1:
+        scope = click.prompt(
+            "Installation scope to remove",
+            type=click.Choice(list(installations)),
+            default="local",
+        )
+
+    components = installations[scope]
+    if components["service"] and click.confirm(
+        "Remove the HTTP service?", default=False
+    ):
+        _remove_systemd_service(scope)
+    if components["cli"] and click.confirm(
+        "Remove the pod command shortcut?", default=False
+    ):
+        _remove_cli_shortcut(scope)
+
+
+# ./pod server install remains the service-specific installer.
+@server.command(name="install")
+def server_install():
+    """Install the HTTP server as a systemd service."""
+    scope = click.prompt(
+        "Install scope",
+        type=click.Choice(["local", "global"]),
+        default="local",
+    )
+    try:
+        _install_cli_shortcut(scope)
+        tunnel_provider = _configure_service_tunnel()
+        if _install_systemd_service(scope, tunnel_provider):
+            _enable_systemd_service(scope)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise click.ClickException(f"Install failed: {exc}") from exc
 
 
 # ./pod server uninstall
-@server.command()
-def uninstall():
+@server.command(name="uninstall")
+def server_uninstall():
     """Remove systemd service and pod symlink."""
     result = subprocess.run(
         'if [ -f ~/.config/systemd/user/pods.service ]; then echo "local"; elif [ -f /etc/systemd/system/pods.service ]; then echo "global"; fi',

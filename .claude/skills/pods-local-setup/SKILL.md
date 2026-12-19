@@ -65,6 +65,12 @@ Or let the CLI manage it:
 ./pod server stop             # or: ./pod server restart
 ```
 
+Use `./pod install` to add the `pod` command shortcut. It can optionally install
+the HTTP server as a system service. During service setup, configure a tunnel if
+needed, then choose whether the configured tunnel should start and stop with
+the service. `./pod uninstall` interactively removes the service and/or command
+shortcut; it leaves the database and tunnel credentials in place.
+
 Also `--port` (default 8000) and `--host` (default 0.0.0.0). If the UI is missing the server warns; build once: `cd ui && pnpm install && pnpm build`.
 
 ## 6. Register a client
@@ -124,7 +130,7 @@ Restart Claude Desktop after editing; merge into an existing `mcpServers` object
 ./pod find "setup check"           # JSON by default, so it pipes to jq
 ```
 
-`pod add` requires name, category, and content; `project` is optional. A fresh clone without the `pod` symlink gets a symlink issue from `pod doctor` (remedy: `pod server install`); `./pod` from the repo root works without it.
+`pod add` requires name, category, and content; `project` is optional. A fresh clone without the `pod` symlink gets a symlink issue from `pod doctor` (remedy: `./pod install`); `./pod` from the repo root works without it.
 
 Then in the client: `pods_ping`, and `pods_find` should return the check pod. If no pods tools appear, recheck the step 6 paths and restart the session.
 
