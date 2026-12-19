@@ -139,6 +139,23 @@ def _http_service_active(scope: str) -> bool:
     return result.stdout.strip() == "active"
 
 
+def _show_setup_tip(shortcut_missing: bool, service_missing: bool) -> None:
+    if not shortcut_missing and not service_missing:
+        return
+
+    click.echo()
+    click.secho("TIP · Setup", fg="cyan", bold=True)
+    if shortcut_missing and service_missing:
+        message = "adds the pod command to PATH and offers optional HTTP service setup."
+    elif shortcut_missing:
+        message = "adds the pod command to PATH."
+    else:
+        message = "offers optional HTTP systemd service setup."
+    click.echo("  Run ", nl=False)
+    click.secho("./pod install", fg="green", bold=True, nl=False)
+    click.echo(f" — {message}")
+
+
 # Command tiers for --help: 15 verbs in one flat list reads as noise, so the
 # help output names the layers instead of renaming or regrouping commands.
 _HELP_SECTIONS = [
@@ -153,10 +170,21 @@ _HELP_SECTIONS = [
 class _PodGroup(click.Group):
     def format_help(self, ctx, formatter):
         super().format_help(ctx, formatter)
-        if not _has_cli_shortcut():
+        shortcut_missing = not _has_cli_shortcut()
+        service_missing = _installed_http_service() is None
+        if shortcut_missing or service_missing:
+            if shortcut_missing and service_missing:
+                message = "adds pod to PATH and offers optional HTTP service setup."
+            elif shortcut_missing:
+                message = "adds pod to PATH."
+            else:
+                message = "offers optional HTTP systemd service setup."
             formatter.write_paragraph()
             formatter.write_text(
-                "Tip: run ./pod install to add pod to PATH; installation can also set up the HTTP service."
+                click.style("TIP · Setup", fg="cyan", bold=True)
+                + "  Run "
+                + click.style("./pod install", fg="green", bold=True)
+                + f" — {message}"
             )
 
     def format_commands(self, ctx, formatter):
@@ -892,6 +920,11 @@ def status(as_json):
     elif clients == []:
         _row("Clients", "none registered", "yellow")
 
+    _show_setup_tip(
+        not _has_cli_shortcut(),
+        _installed_http_service() is None,
+    )
+
 
 @cli.command()
 def doctor():
@@ -932,12 +965,7 @@ def doctor():
     for label, ok, detail in checks:
         _row(label, f"{'✓' if ok else '✗'} {detail}", "green" if ok else "red")
 
-    if service is None:
-        click.echo()
-        click.secho(
-            "Tip: run ./pod install to optionally install the HTTP systemd service.",
-            fg="bright_black",
-        )
+    _show_setup_tip(link is None, service is None)
 
     if issues:
         click.echo()
@@ -955,12 +983,10 @@ def server(ctx):
     """Server management (start (--local, --port), stop, restart)."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
-        if not _has_cli_shortcut():
-            click.echo()
-            click.secho(
-                "Tip: run ./pod install to add pod to PATH; installation can also set up the HTTP service.",
-                fg="bright_black",
-            )
+        _show_setup_tip(
+            not _has_cli_shortcut(),
+            _installed_http_service() is None,
+        )
 
 
 # ./pod server start
@@ -978,10 +1004,10 @@ def start(local, port, tui):
         os.execv(PYTHON, [PYTHON, str(FILE_PATH)])
     else:
         _do_start(port, tui)
-        if not tui and not _has_cli_shortcut():
-            click.secho(
-                "Tip: run ./pod install to add the pod command shortcut and run pod from any directory.",
-                fg="bright_black",
+        if not tui:
+            _show_setup_tip(
+                not _has_cli_shortcut(),
+                _installed_http_service() is None,
             )
 
 
