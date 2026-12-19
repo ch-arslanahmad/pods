@@ -559,8 +559,8 @@ def test_root_help_suggests_install_when_shortcut_is_missing(runner, monkeypatch
     result = runner.invoke(pod_cli.cli, [])
 
     assert "Usage:" in result.output
-    assert "Tip:" in result.stdout
-    assert "./pod install" in result.stdout
+    assert "Tip:" in result.output
+    assert "./pod install" in result.output
 
 
 def test_server_help_suggests_install_when_shortcut_is_missing(runner, monkeypatch):

@@ -135,6 +135,14 @@ _HELP_SECTIONS = [
 
 
 class _PodGroup(click.Group):
+    def format_help(self, ctx, formatter):
+        super().format_help(ctx, formatter)
+        if not _has_cli_shortcut():
+            formatter.write_paragraph()
+            formatter.write_text(
+                "Tip: run ./pod install to add pod to PATH; installation can also set up the HTTP service."
+            )
+
     def format_commands(self, ctx, formatter):
         listed = {name for _, names in _HELP_SECTIONS for name in names.split()}
         # anything added later must not silently vanish from --help
@@ -910,10 +918,18 @@ def doctor():
         click.secho("All checks passed!", fg="green")
 
 
-@cli.group()
-def server():
+@cli.group(invoke_without_command=True)
+@click.pass_context
+def server(ctx):
     """Server management (start (--local, --port), stop, restart)."""
-    pass
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+        if not _has_cli_shortcut():
+            click.echo()
+            click.secho(
+                "Tip: run ./pod install to add pod to PATH; installation can also set up the HTTP service.",
+                fg="bright_black",
+            )
 
 
 # ./pod server start
