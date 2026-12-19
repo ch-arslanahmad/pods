@@ -1,0 +1,248 @@
+/* ==========================================================================
+   1. TOKENS — values only. No selectors except :root.
+   Palette colours and font roles are overwritten at runtime by src/js/*.js.
+   A consuming project can instead set --ds-theme-* on :root; each raw role
+   below falls back to one of those before its own default. That keeps a
+   component installable without the palette engine.
+   ========================================================================== */
+
+:root {
+  /* type roles (JS overwrites) ------------------------------------------- */
+  --font-body: 'DM Sans', system-ui, sans-serif;
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans-title: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --font-title: var(--font-serif);
+  /* Structure is roman and confident. Italic is an accent, not a default. */
+  --title-style: normal;
+  --title-weight: 600;
+
+  /* colour roles, fallback only (JS overwrites) -------------------------- */
+  --bg: var(--ds-theme-bg, #FAF4E6);
+  --sf: var(--ds-theme-surface, #F0E5CE);
+  --tx: var(--ds-theme-text, #1A0C06);
+  --tm: var(--ds-theme-muted, #7A4E28);
+  --pr: var(--ds-theme-primary, #E8900A);
+  --sc: var(--ds-theme-secondary, #2A5C3E);
+  --pop: var(--ds-theme-pop, #F03020);
+  --o1: var(--ds-theme-opt1, #F5C842);
+  --o2: var(--ds-theme-opt2, #7A2040);
+
+  /* readable variants of the accents, computed in palette.js -------------- */
+  --pr-ink: #975E07;
+  --pr-display: #C57A09;
+  --sc-ink: #2A5C3E;
+  --pop-ink: #CC291B;
+  --o1-ink: #7B6421;
+  --o2-ink: #7A2040;
+
+  /* Same guarantees against --sf, plus a 3:1 accent for UI marks.
+     Text on cards must use the -sf variants: the plain inks are tuned
+     against --bg and can dip below 4.5:1 on surface. */
+  --pr-ink-sf: #8B5606;
+  --sc-ink-sf: #2A5C3E;
+  --pop-ink-sf: #C0261A;
+  --o1-ink-sf: #7B6421;
+  --o2-ink-sf: #7A2040;
+  --pr-ui: #BA7308;
+
+  --bd: var(--ds-theme-border, rgb(26 12 6 / 0.12));
+  --on-accent: var(--ds-theme-on-accent, #1A0C06);
+  /* Flat primary is a solid fill. This preset deliberately keeps the label
+     white on the palette colour, even where a computed ink would go dark. */
+  --on-primary-fill: #fff;
+  /* A completed destructive hold fills with the same semantic red as every
+     other destructive key. Its ink is the contrast-picked destructive ink, so
+     deep light reds carry white and bright dark reds carry dark ink. */
+  --on-hold-fill: var(--action-destructive-ink, #fff);
+  --on-sc: var(--ds-theme-on-secondary, #fff);
+  --on-pop: var(--ds-theme-on-destructive, #111111);
+  --on-o1: var(--ds-theme-on-opt1, #1A0C06);
+  --on-o2: var(--ds-theme-on-opt2, #fff);
+
+  /* Material tones, written per palette by palette.js. These fallback values
+     are the paper recipe; dark palettes lift toward text and shade toward bg. */
+  --tone-hi: #ffffff;
+  --tone-lo: var(--tx);
+  --key-lift: #ffffff;
+  --key-lift-hover: #ffffff;
+  --key-inset: rgb(255 255 255 / 58%);
+  --key-inset-soft: #ffffff;
+
+  /* Ink used only for cast shadows and shadow-coloured edges. Light palettes
+     cast from their text colour; dark palettes override it to true black so
+     an offset never picks up the cream paper tone. */
+  --shadow-ink: var(--tx);
+
+  /* semantic layer — intent names, no colour values ----------------------- */
+  /* Components read these. Palette roles stay the source underneath, so a
+     palette switch repaints every intent without touching a component. */
+  --surface-page: var(--bg);
+  --surface-raised: var(--sf);
+  --surface-sunken: color-mix(in srgb, var(--sf) 70%, var(--bg));
+  --surface-inverse: var(--tx);
+
+  --text-default: var(--tx);
+  --text-muted: var(--tm);
+  --text-on-accent: var(--on-accent);
+  --text-disabled: color-mix(in srgb, var(--tm) 55%, var(--bg));
+
+  --border-subtle: var(--bd);
+  --border-strong: color-mix(in srgb, var(--tx) 35%, var(--sf));
+  --border-focus: var(--pr-ui);
+
+  --action-primary: var(--pr);
+  --action-primary-ink: var(--on-accent);
+  --action-secondary: var(--sc);
+  --action-secondary-ink: var(--on-sc);
+  --action-destructive: var(--pop);
+  --action-destructive-ink: var(--on-pop);
+
+  /* Amber Light and Amber Dark define real state hues in tokens.js; palette.js
+     writes them here at runtime. Other palettes keep this accent-derived
+     mapping until their own rebalance pass. Components only ever read the
+     intent names. */
+  --state-hover: color-mix(in srgb, var(--tx) 6%, var(--sf));
+  --state-active: color-mix(in srgb, var(--tx) 12%, var(--sf));
+  --state-selected: color-mix(in srgb, var(--pr) 14%, var(--sf));
+  --state-focus: var(--border-focus);
+  --state-disabled: var(--opacity-disabled);
+  --state-error: var(--pop-ink);
+  --state-success: #2A5C3E;
+  --state-warning: var(--sc-ink);
+  --state-info: var(--pr-ink);
+  --state-error-soft: var(--pop-ink-sf);
+  --state-success-soft: #2A5C3E;
+  --state-warning-soft: var(--sc-ink-sf);
+  --state-info-soft: var(--pr-ink-sf);
+
+  /* Ink used on a filled state badge. The verified Amber palettes write white
+     here; the fallback keeps other palettes on their existing accent inks. */
+  --state-error-ink: var(--action-destructive-ink);
+  --state-success-ink: var(--action-secondary-ink);
+  --state-warning-ink: var(--text-on-opt1);
+  --state-info-ink: var(--text-on-accent);
+
+  /* Button hover ramps. palette.js overwrites these with the exact same
+     ratios, which lets the contrast audit check the painted endpoints. */
+  --btn-pr-hi: color-mix(in srgb, var(--action-primary) 74%, var(--tone-hi));
+  --btn-pr-lo: color-mix(in srgb, var(--action-primary) 88%, var(--tone-lo));
+  --btn-pr-hi-hover: color-mix(in srgb, var(--btn-pr-hi) 88%, var(--tone-hi));
+  --btn-pr-edge: color-mix(in srgb, var(--action-primary) 70%, var(--tone-lo));
+  --btn-danger-hi: color-mix(in srgb, var(--action-destructive) 74%, var(--tone-hi));
+  --btn-danger-lo: color-mix(in srgb, var(--action-destructive) 84%, var(--tone-lo));
+  --btn-danger-hi-hover: color-mix(in srgb, var(--btn-danger-hi) 88%, var(--tone-hi));
+  --btn-danger-edge: color-mix(in srgb, var(--action-destructive) 68%, var(--tone-lo));
+
+  /* Focus rings are computed to clear 3:1 on both page and surface. */
+  --btn-focus-primary: var(--pr-ui);
+  --btn-focus-secondary: var(--sc-ink-sf);
+  --btn-focus-danger: var(--pop-ink-sf);
+
+  /* Decorative accents. Soft mixes read as surfaces, ink variants read as
+     text and borders. Components pick these, never the raw palette roles. */
+  --accent-primary: var(--pr);
+  --accent-primary-display: var(--pr-display);
+  --accent-primary-ink: var(--pr-ink);
+  --accent-primary-ink-soft: var(--pr-ink-sf);
+  --accent-primary-ui: var(--pr-ui);
+  --accent-secondary: var(--sc);
+  --accent-secondary-ink: var(--sc-ink);
+  --accent-secondary-ink-soft: var(--sc-ink-sf);
+  --accent-secondary-soft: color-mix(in srgb, var(--sc) 14%, var(--sf));
+  --accent-pop: var(--pop);
+  --accent-pop-ink: var(--pop-ink);
+  --accent-pop-ink-soft: var(--pop-ink-sf);
+  --accent-pop-soft: color-mix(in srgb, var(--pop) 12%, var(--sf));
+  --accent-opt1: var(--o1);
+  --accent-opt1-ink: var(--o1-ink);
+  --accent-opt1-ink-soft: var(--o1-ink-sf);
+  --accent-opt1-soft: color-mix(in srgb, var(--o1) 20%, var(--sf));
+  --accent-opt2: var(--o2);
+  --accent-opt2-ink: var(--o2-ink);
+  --accent-opt2-ink-soft: var(--o2-ink-sf);
+  --accent-opt2-soft: color-mix(in srgb, var(--o2) 14%, var(--sf));
+
+  --text-on-opt1: var(--on-o1);
+  --text-on-opt2: var(--on-o2);
+  --action-destructive-ink-soft: var(--pop-ink-sf);
+
+  --space-page-gutter: var(--gutter);
+  --space-section-gap: var(--section-y);
+  --space-component-gap: var(--s-5);
+  --space-inline-gap: var(--s-2);
+
+  /* layout ---------------------------------------------------------------- */
+  --container: 1400px;
+  --gutter: clamp(20px, 4vw, 40px);
+  --section-y: clamp(56px, 7vw, 104px);
+  --measure: 64ch;
+
+  /* space ----------------------------------------------------------------- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* radius ---------------------------------------------------------------- */
+  --r-1: 7px;
+  --r-2: 12px;
+  --r-3: 18px;
+  --r-pill: 999px;
+
+  /* tactile detail -------------------------------------------------------- */
+  --header-h: 64px;
+
+  /* elevation ------------------------------------------------------------- */
+  /* Hard, shallow offsets instead of soft blurred washes. Three levels. */
+  --elevation-1: 0 2px 0 rgb(0 0 0 / 14%);
+  --elevation-2: 0 3px 0 rgb(0 0 0 / 16%), 0 12px 20px -14px rgb(0 0 0 / 45%);
+  --elevation-3: 0 8px 24px rgb(0 0 0 / 8%);
+
+  /* opacity --------------------------------------------------------------- */
+  --opacity-overlay: 0.5;
+  --opacity-disabled: 0.55;
+  --opacity-muted: 0.65;
+  --opacity-soft: 0.72;
+  --opacity-dim: 0.75;
+  --opacity-subdued: 0.8;
+  --opacity-subtle: 0.86;
+  --opacity-strong: 0.9;
+
+  /* type sizes ------------------------------------------------------------ */
+  --fs-micro: 10px;
+  --fs-mono: 11px;
+  --fs-small: 12.5px;
+  --fs-body: 15px;
+  --fs-lead: clamp(15px, 0.55vw + 13px, 17px);
+  --fs-h3: clamp(18px, 0.45vw + 16px, 21px);
+  --fs-h2: clamp(25px, 1.7vw + 17px, 38px);
+  --fs-h1: clamp(36px, 4.8vw + 12px, 68px);
+
+  /* motion ---------------------------------------------------------------- */
+  --ease: cubic-bezier(0.22, 0.68, 0.28, 1);
+  --dur-1: 140ms;
+  --dur-2: 240ms;
+  --dur-3: 650ms;
+
+  /* layers ---------------------------------------------------------------- */
+  --z-base: 0;
+  --z-raised: 1;
+  --z-header: 10;
+  --z-overlay: 100;
+  --z-modal: 200;
+  --z-toast: 300;
+  --z-skip: 1000;
+}
+
+/* The palette engine writes this attribute with the same luminance test it
+   uses for material tones. Keeping color-scheme in CSS as well means native
+   controls follow the palette even before the inline style is applied. */
+:root[data-ds-mode='dark'] {
+  color-scheme: dark;
+}
