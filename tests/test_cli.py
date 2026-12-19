@@ -378,9 +378,29 @@ def test_doctor_uses_status_style_rows(runner):
     assert "\x1b[" not in result.stdout  # ANSI stripped when piped
 
 
+def test_doctor_suggests_install_when_command_shortcut_is_missing(runner, monkeypatch):
+    monkeypatch.setattr(pod_cli, "_has_cli_shortcut", lambda: False, raising=False)
+
+    result = invoke(runner, ["doctor"])
+
+    assert "./pod install" in result.stdout
+    assert "run pod from any directory" in result.stdout
+
+
 def test_server_stop_without_server(runner):
     result = invoke(runner, ["server", "stop"])
     assert "No server is running." in result.output
+
+
+def test_server_start_suggests_install_when_called_without_shortcut(runner, monkeypatch):
+    monkeypatch.setattr(pod_cli, "_has_cli_shortcut", lambda: False, raising=False)
+    monkeypatch.setattr(pod_cli, "_do_start", lambda port, tui: None)
+
+    result = invoke(runner, ["server", "start"])
+
+    assert "Tip:" in result.stdout
+    assert "./pod install" in result.stdout
+    assert "run pod from any directory" in result.stdout
 
 
 def test_install_can_install_cli_without_http_service(runner, monkeypatch):
