@@ -383,6 +383,44 @@ def test_server_stop_without_server(runner):
     assert "No server is running." in result.output
 
 
+def test_install_can_install_cli_without_http_service(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        pod_cli, "_install_cli_shortcut", lambda scope: calls.append(("cli", scope))
+    )
+    monkeypatch.setattr(
+        pod_cli,
+        "_install_systemd_service",
+        lambda scope, tunnel_provider: calls.append(("service", scope, tunnel_provider)),
+    )
+
+    result = invoke(runner, ["install"], input="local\nn\n")
+
+    assert calls == [("cli", "local")]
+    assert "HTTP service not installed" in result.output
+
+
+def test_install_can_configure_tunnel_for_http_service(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(pod_cli, "_install_cli_shortcut", lambda scope: None)
+    monkeypatch.setattr(
+        pod_cli,
+        "_configure_service_tunnel",
+        lambda: "ngrok",
+    )
+    monkeypatch.setattr(
+        pod_cli,
+        "_install_systemd_service",
+        lambda scope, tunnel_provider: calls.append((scope, tunnel_provider)),
+    )
+    monkeypatch.setattr(pod_cli, "_enable_systemd_service", lambda scope: None)
+
+    result = invoke(runner, ["install"], input="local\ny\ny\n")
+
+    assert calls == [("local", "ngrok")]
+    assert "HTTP service installed" in result.output
+
+
 def test_version(runner):
     result = invoke(runner, ["--version"])
     assert "pod, version" in result.output
@@ -397,7 +435,7 @@ def test_help_groups_commands_into_sections(runner):
         "add", "find", "get", "update", "delete",
         "migrate", "backup", "restore",
         "server", "tunnel", "oauth",
-        "status", "doctor", "completion",
+        "status", "doctor", "install", "completion",
     ):
         assert cmd in result.output
     assert "\x1b[" not in result.output  # styled on a tty, plain when piped
