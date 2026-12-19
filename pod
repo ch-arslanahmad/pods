@@ -111,6 +111,18 @@ def _section(title: str, subtitle: str | None = None) -> None:
     click.echo(click.style("  " + "─" * 40, fg="bright_black"))
 
 
+def _cli_shortcut_link() -> Path | None:
+    target = (SCRIPT_DIR / "pod").resolve()
+    for link in (Path("/usr/local/bin/pod"), Path.home() / ".local" / "bin" / "pod"):
+        if link.is_symlink() and link.resolve() == target:
+            return link
+    return None
+
+
+def _has_cli_shortcut() -> bool:
+    return _cli_shortcut_link() is not None
+
+
 # Command tiers for --help: 15 verbs in one flat list reads as noise, so the
 # help output names the layers instead of renaming or regrouping commands.
 _HELP_SECTIONS = [
@@ -860,15 +872,14 @@ def status(as_json):
 @cli.command()
 def doctor():
     """Check if pod is correctly installed."""
-    global_path = "/usr/local/bin/pod"
-    user_path = Path.home() / ".local" / "bin" / "pod"
-
     checks: list[tuple[str, bool, str]] = []
     issues: list[str] = []
 
-    link = next((p for p in (global_path, user_path) if Path(p).exists()), None)
+    link = _cli_shortcut_link()
     if link is None:
-        issues.append("No symlink found. Run: pod server install")
+        issues.append(
+            "No command shortcut for this checkout. Run ./pod install to run pod from any directory."
+        )
         checks.append(("Symlink", False, "not linked"))
     else:
         target = os.readlink(link)
@@ -920,6 +931,11 @@ def start(local, port, tui):
         os.execv(PYTHON, [PYTHON, str(FILE_PATH)])
     else:
         _do_start(port, tui)
+        if not tui and not _has_cli_shortcut():
+            click.secho(
+                "Tip: run ./pod install to add the pod command shortcut and run pod from any directory.",
+                fg="bright_black",
+            )
 
 
 # ./pod server stop

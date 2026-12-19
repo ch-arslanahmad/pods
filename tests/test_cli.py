@@ -379,7 +379,7 @@ def test_doctor_uses_status_style_rows(runner):
 
 
 def test_doctor_suggests_install_when_command_shortcut_is_missing(runner, monkeypatch):
-    monkeypatch.setattr(pod_cli, "_has_cli_shortcut", lambda: False, raising=False)
+    monkeypatch.setattr(pod_cli, "_cli_shortcut_link", lambda: None)
 
     result = invoke(runner, ["doctor"])
 
